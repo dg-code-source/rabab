@@ -8,6 +8,16 @@ export const SUR_PRESETS = {
 
 export const DEFAULT_SUR = 'medium';
 
+// Ratios relative to Sa for subtle sympathetic taraf resonance (scale-neutral Sa/Pa/upper harmonics).
+const TARAF_RATIOS = [
+  { mult: 1.0,  q: 26, gain: 0.30 }, // Sa (madhya)
+  { mult: 1.5,  q: 28, gain: 0.24 }, // Pa (madhya)
+  { mult: 2.0,  q: 30, gain: 0.22 }, // Sa (taar)
+  { mult: 2.25, q: 32, gain: 0.14 }, // Re (taar)
+  { mult: 2.5,  q: 32, gain: 0.15 }, // Ga (taar)
+  { mult: 3.0,  q: 34, gain: 0.16 }  // Pa (taar)
+];
+
 function createSeededRandom(seed) {
   let state = seed >>> 0;
   return () => {
@@ -29,90 +39,210 @@ export function computeDelaySamples(freq, sampleRate, damping) {
 }
 
 /**
- * Pre-renders a warm, dry, woody Punjabi rabab pluck into a Float32Array.
- * Avoids live DelayNode feedback loops so upper notes remain accurately tuned.
+ * Synthesizes a single gut/nylon rabab string excitation & Karplus-Strong decay.
  */
-export function synthesizeRababNote(freq, sampleRate, seed = 1337) {
-  const clampedFreq = Math.max(80, Math.min(1800, freq));
-  const durationSec = Math.max(1.25, Math.min(2.05, 1.9 - (clampedFreq - 200) * 0.0011));
-  const length = Math.ceil(durationSec * sampleRate);
-  const out = new Float32Array(length);
+function renderGutString(freq, sampleRate, length, seed, options = {}) {
+  const {
+    dampingScale = 1.0,
+    decayScale = 1.0,
+    pluckRatio = 0.24,
+    brightnessShift = 1.0
+  } = options;
 
-  // Stronger gut-string damping and shorter effective decay than metallic sitar strings,
-  // eased slightly on upper notes so सां/रें sustain naturally during holds and meend glides.
-  const pitchNorm = Math.max(0, Math.min(1, (clampedFreq - 180) / 520));
-  const damping = 0.08 + 0.12 * (1 - pitchNorm);
-  const decaySec = 1.75 - 0.22 * pitchNorm;
-  const loopGain = Math.min(0.996, Math.pow(0.002, 1 / (clampedFreq * decaySec)));
+  const pitchNorm = Math.max(0, Math.min(1, (freq - 180) / 520));
+  const damping = Math.min(0.32, Math.max(0.05, (0.08 + 0.12 * (1 - pitchNorm)) * dampingScale));
+  const decaySec = (1.78 - 0.20 * pitchNorm) * decayScale;
+  const loopGain = Math.min(0.9965, Math.pow(0.0022, 1 / (freq * decaySec)));
 
-  const delaySamples = computeDelaySamples(clampedFreq, sampleRate, damping);
+  const delaySamples = computeDelaySamples(freq, sampleRate, damping);
   const periodLen = Math.max(4, Math.ceil(delaySamples));
   const stringBuf = new Float32Array(length);
-  const rand = createSeededRandom((seed + Math.round(clampedFreq * 100)) >>> 0);
+  const rand = createSeededRandom((seed + Math.round(freq * 100)) >>> 0);
 
-  // Warm filtered noise excitation for a soft wooden plectrum pluck.
+  // Warm filtered noise burst for a soft wooden jawa/plectrum on thick gut string.
   const exc = new Float32Array(periodLen);
-  const excCutoff = 1350 + 650 * pitchNorm;
-  const excAlpha = Math.min(0.45, Math.max(0.08, (2 * Math.PI * excCutoff) / sampleRate));
+  const excCutoff = (1280 + 680 * pitchNorm) * brightnessShift;
+  const excAlpha = Math.min(0.46, Math.max(0.07, (2 * Math.PI * excCutoff) / sampleRate));
   let lp1 = 0;
   let lp2 = 0;
   for (let i = 0; i < periodLen; i++) {
     const white = rand() * 2 - 1;
     lp1 += excAlpha * (white - lp1);
     lp2 += excAlpha * (lp1 - lp2);
-    // Gentle onset/offset taper to avoid sharp brittle transients.
+    // Raised rounded window + gentle half-cycle cosine thump for woody attack weight.
     const env = Math.sin((Math.PI * (i + 0.5)) / periodLen);
-    exc[i] = lp2 * (0.45 + 0.55 * env);
+    const thump = 0.18 * Math.sin((2 * Math.PI * i) / periodLen) * env;
+    exc[i] = lp2 * (0.42 + 0.58 * env) + thump * 0.28;
   }
 
-  // Subtle pluck-position comb filter for round wooden body tone.
-  const pluckOffset = Math.max(1, Math.round(periodLen * 0.24));
+  // Pluck-position comb filter creates natural hollow harmonic nulls along the neck.
+  const pluckOffset = Math.max(1, Math.round(periodLen * pluckRatio));
   for (let i = 0; i < periodLen; i++) {
-    stringBuf[i] = exc[i] - 0.32 * exc[(i - pluckOffset + periodLen) % periodLen];
+    stringBuf[i] = exc[i] - 0.34 * exc[(i - pluckOffset + periodLen) % periodLen];
   }
 
   let prevAvgInput = stringBuf[0];
   let prevDamp = stringBuf[0];
+  for (let i = periodLen; i < length; i++) {
+    const readPos = i - delaySamples;
+    const idx0 = Math.floor(readPos);
+    const frac = readPos - idx0;
+    const delayed = stringBuf[idx0] * (1 - frac) + stringBuf[idx0 + 1] * frac;
+
+    const avg = 0.5 * (delayed + prevAvgInput);
+    prevAvgInput = delayed;
+
+    const damped = (1 - damping) * avg + damping * prevDamp;
+    prevDamp = damped;
+
+    stringBuf[i] = damped * loopGain;
+  }
+
+  return stringBuf;
+}
+
+/**
+ * Synthesizes a short goatskin-over-carved-mulberry-wood resonator impulse response
+ * for Web Audio ConvolverNode (normalize = false). Energy-normalized for consistent level.
+ */
+export function synthesizeRababBodyIR(sampleRate) {
+  const durationSec = 0.11;
+  const length = Math.ceil(durationSec * sampleRate);
+  const ir = new Float32Array(length);
+
+  // Coupled membrane + hollow wooden body modes inspired by Punjabi/Afghan rabab acoustics.
+  const modes = [
+    { freq: 196, decay: 0.036, amp: 0.50 }, // Goatskin / air cavity fundamental thump
+    { freq: 312, decay: 0.044, amp: 0.42 }, // Primary carved wood chest warmth
+    { freq: 540, decay: 0.030, amp: 0.26 }, // Upper coupled chamber resonance
+    { freq: 830, decay: 0.022, amp: 0.18 }, // Skin bridge articulation
+    { freq: 1380, decay: 0.012, amp: 0.11 } // Dry parchment snap (short, non-metallic)
+  ];
+
+  // Intimate mulberry-wood early chamber reflections (milliseconds).
+  const reflections = [
+    { ms: 0.0,  amp: 0.55 },
+    { ms: 3.4,  amp: 0.20 },
+    { ms: 7.8,  amp: -0.14 },
+    { ms: 13.5, amp: 0.10 },
+    { ms: 21.0, amp: -0.07 },
+    { ms: 31.5, amp: 0.04 }
+  ];
+
+  for (const r of reflections) {
+    const idx = Math.round((r.ms / 1000) * sampleRate);
+    if (idx >= 0 && idx < length) ir[idx] += r.amp;
+  }
+
+  const rand = createSeededRandom(9091);
+  for (let i = 0; i < length; i++) {
+    const t = i / sampleRate;
+    let body = 0;
+    for (const m of modes) {
+      body += m.amp * Math.exp(-t / m.decay) * Math.sin(2 * Math.PI * m.freq * t);
+    }
+    // Tiny fast-fading skin texture grain at initial impact.
+    const skinNoise = (rand() * 2 - 1) * 0.08 * Math.exp(-t / 0.008);
+    ir[i] += body * 0.22 + skinNoise;
+  }
+
+  // Smooth one-pole low-pass (~2.6 kHz) to keep the body warm and never harsh/metallic.
+  const lpAlpha = Math.min(0.42, (2 * Math.PI * 2600) / sampleRate);
+  let lp = 0;
+  for (let i = 0; i < length; i++) {
+    lp += lpAlpha * (ir[i] - lp);
+    ir[i] = lp;
+  }
+
+  // Short tail fade + energy normalization so volume is predictable across sample rates.
+  const fadeLen = Math.min(length, Math.round(0.02 * sampleRate));
+  let energy = 0;
+  for (let i = 0; i < length; i++) {
+    if (i >= length - fadeLen) {
+      const rem = (length - 1 - i) / fadeLen;
+      ir[i] *= 0.5 - 0.5 * Math.cos(Math.PI * rem);
+    }
+    energy += ir[i] * ir[i];
+  }
+
+  const rmsScale = energy > 1e-9 ? 0.85 / Math.sqrt(energy) : 1.0;
+  for (let i = 0; i < length; i++) {
+    ir[i] *= rmsScale;
+  }
+
+  return ir;
+}
+
+/**
+ * Pre-renders a warm, dry, woody Punjabi rabab pluck into a Float32Array.
+ * Models a paired gut-string course, subtle wooden jawa/skin transient, and
+ * organic per-variant pluck nuance without live DelayNode tuning errors.
+ */
+export function synthesizeRababNote(freq, sampleRate, seed = 1337, variant = 0) {
+  const clampedFreq = Math.max(80, Math.min(1800, freq));
+  const durationSec = Math.max(1.30, Math.min(2.10, 1.96 - (clampedFreq - 200) * 0.0011));
+  const length = Math.ceil(durationSec * sampleRate);
+  const out = new Float32Array(length);
+
+  const pitchNorm = Math.max(0, Math.min(1, (clampedFreq - 180) / 520));
+  const isAlt = variant % 2 === 1;
+  const variantSeed = (seed + variant * 7919) >>> 0;
+
+  // Primary gut string + subtly detuned/staggered paired course string for organic depth.
+  const primary = renderGutString(clampedFreq, sampleRate, length, variantSeed, {
+    pluckRatio: isAlt ? 0.21 : 0.25,
+    brightnessShift: isAlt ? 1.07 : 0.96,
+    dampingScale: isAlt ? 0.95 : 1.02,
+    decayScale: 1.0
+  });
+
+  const detuneRatio = Math.pow(2, (isAlt ? -1.4 : 1.35) / 1200);
+  const companion = renderGutString(clampedFreq * detuneRatio, sampleRate, length, variantSeed + 313, {
+    pluckRatio: isAlt ? 0.29 : 0.19,
+    brightnessShift: 0.88,
+    dampingScale: 1.08,
+    decayScale: 0.94
+  });
+
+  // 3.2 ms plectrum sweep stagger between paired strings.
+  const staggerSamples = Math.round((isAlt ? 0.0028 : 0.0036) * sampleRate);
+
+  // Subtle goatskin/jawa attack thump + micro-scrape transient.
+  const rand = createSeededRandom((variantSeed + 503) >>> 0);
+  const bodyFreq = (isAlt ? 236 : 250) + 34 * pitchNorm;
+  const bodyOmega = (2 * Math.PI * bodyFreq) / sampleRate;
+  const bodyDecay = Math.exp(-1 / (0.024 * sampleRate));
+  let bodyEnv = 0.075;
+  let scrapeEnv = 0.048;
+  const scrapeDecay = Math.exp(-1 / (0.0065 * sampleRate));
+  let scrapeLp = 0;
+
   let dcX = 0;
   let dcY = 0;
 
-  // Very subtle skin-resonator attack knock ("tock" around 240-290 Hz).
-  const bodyFreq = 245 + 38 * pitchNorm;
-  const bodyOmega = (2 * Math.PI * bodyFreq) / sampleRate;
-  const bodyDecay = Math.exp(-1 / (0.022 * sampleRate));
-  let bodyEnv = 0.055;
-
   for (let i = 0; i < length; i++) {
-    if (i >= periodLen) {
-      const readPos = i - delaySamples;
-      const idx0 = Math.floor(readPos);
-      const frac = readPos - idx0;
-      const delayed = stringBuf[idx0] * (1 - frac) + stringBuf[idx0 + 1] * frac;
+    const s2 = i >= staggerSamples ? companion[i - staggerSamples] : 0;
+    const stringSum = primary[i] * 0.74 + s2 * 0.34;
 
-      // 2-point averaging filter (kills Nyquist completely) + one-pole gut damping.
-      const avg = 0.5 * (delayed + prevAvgInput);
-      prevAvgInput = delayed;
-
-      const damped = (1 - damping) * avg + damping * prevDamp;
-      prevDamp = damped;
-
-      stringBuf[i] = damped * loopGain;
-    }
-
-    const knock = bodyEnv * Math.sin(bodyOmega * i);
+    const skinKnock = bodyEnv * Math.sin(bodyOmega * i);
     bodyEnv *= bodyDecay;
 
+    const white = rand() * 2 - 1;
+    scrapeLp += 0.26 * (white - scrapeLp);
+    const jawaScrape = scrapeLp * scrapeEnv;
+    scrapeEnv *= scrapeDecay;
+
+    const mixed = stringSum + skinKnock + jawaScrape;
     // Gentle DC blocker keeps the waveform centered.
-    const mixed = stringBuf[i] + knock;
     const dcFree = mixed - dcX + 0.995 * dcY;
     dcX = mixed;
     dcY = dcFree;
     out[i] = dcFree;
   }
 
-  // Smooth fade-in (3 ms) and tail fade-out (65 ms) + consistent peak normalization.
-  const fadeInLen = Math.min(length, Math.max(8, Math.round(0.003 * sampleRate)));
-  const fadeOutLen = Math.min(length, Math.max(32, Math.round(0.065 * sampleRate)));
+  // Smooth fade-in (2.5 ms) and tail fade-out (70 ms) + consistent peak normalization.
+  const fadeInLen = Math.min(length, Math.max(8, Math.round(0.0025 * sampleRate)));
+  const fadeOutLen = Math.min(length, Math.max(32, Math.round(0.07 * sampleRate)));
   let peak = 0;
   for (let i = 0; i < length; i++) {
     let gain = 1;
@@ -143,9 +273,11 @@ export class RababAudioEngine {
     this.ctx = null;
     this.sur = DEFAULT_SUR;
     this.buffers = new Map();
+    this.variantToggle = new Map();
     this.bodyInput = null;
     this.cleanInput = null;
     this.masterGain = null;
+    this.tarafFilters = [];
     this.tanpura = null;
     this.tanpuraEnabled = false;
     this.customBuffer = null;
@@ -175,23 +307,67 @@ export class RababAudioEngine {
   _buildGraph() {
     const ctx = this.ctx;
 
-    // Shared woody resonator bus (gentle 270 Hz warmth, subtle scoop, smooth 2.5 kHz roll-off).
+    // Input node for synthesized rabab strings.
+    const bodyInput = ctx.createGain();
+    bodyInput.gain.value = 1.0;
+
+    // Dry direct path preserves crisp woody pluck articulation.
+    const dryGain = ctx.createGain();
+    dryGain.gain.value = 0.44;
+
+    // Convolved goatskin-over-carved-mulberry-wood body chamber.
+    const bodyIrData = synthesizeRababBodyIR(ctx.sampleRate);
+    const bodyIrBuffer = ctx.createBuffer(1, bodyIrData.length, ctx.sampleRate);
+    bodyIrBuffer.copyToChannel(bodyIrData, 0);
+
+    const convolver = ctx.createConvolver();
+    convolver.normalize = false;
+    convolver.buffer = bodyIrBuffer;
+
+    const wetGain = ctx.createGain();
+    wetGain.gain.value = 0.62;
+
+    // Subtle body warmth & smooth top-end roll-off (no metallic sitar buzz).
     const bodyWarmth = ctx.createBiquadFilter();
     bodyWarmth.type = 'peaking';
-    bodyWarmth.frequency.value = 270;
-    bodyWarmth.Q.value = 1.35;
-    bodyWarmth.gain.value = 4.5;
-
-    const midSoftener = ctx.createBiquadFilter();
-    midSoftener.type = 'peaking';
-    midSoftener.frequency.value = 1150;
-    midSoftener.Q.value = 1.2;
-    midSoftener.gain.value = -2.2;
+    bodyWarmth.frequency.value = 265;
+    bodyWarmth.Q.value = 1.25;
+    bodyWarmth.gain.value = 2.6;
 
     const topRollOff = ctx.createBiquadFilter();
     topRollOff.type = 'lowpass';
-    topRollOff.frequency.value = 2500;
+    topRollOff.frequency.value = 2550;
     topRollOff.Q.value = 0.7;
+
+    // Quiet sympathetic taraf resonance bank tuned to active Sa/Pa harmonics.
+    const tarafSend = ctx.createGain();
+    tarafSend.gain.value = 0.14;
+
+    const tarafTone = ctx.createBiquadFilter();
+    tarafTone.type = 'lowpass';
+    tarafTone.frequency.value = 3000;
+    tarafTone.Q.value = 0.6;
+
+    const tarafOut = ctx.createGain();
+    tarafOut.gain.value = 0.22;
+
+    const saFreq = this.getSurPreset().freq;
+    this.tarafFilters = TARAF_RATIOS.map((spec) => {
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(saFreq * spec.mult, ctx.currentTime);
+      bp.Q.setValueAtTime(spec.q, ctx.currentTime);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(spec.gain, ctx.currentTime);
+
+      tarafSend.connect(bp);
+      bp.connect(g);
+      g.connect(tarafTone);
+      return { bp, mult: spec.mult };
+    });
+
+    tarafTone.connect(tarafOut);
 
     const compressor = ctx.createDynamicsCompressor();
     compressor.threshold.value = -10;
@@ -201,17 +377,38 @@ export class RababAudioEngine {
     compressor.release.value = 0.12;
 
     const masterGain = ctx.createGain();
-    masterGain.gain.value = 0.85;
+    masterGain.gain.value = 0.86;
 
-    bodyWarmth.connect(midSoftener);
-    midSoftener.connect(topRollOff);
+    bodyInput.connect(dryGain);
+    dryGain.connect(bodyWarmth);
+
+    bodyInput.connect(convolver);
+    convolver.connect(wetGain);
+    wetGain.connect(bodyWarmth);
+
+    bodyInput.connect(tarafSend);
+    tarafOut.connect(compressor);
+
+    bodyWarmth.connect(topRollOff);
     topRollOff.connect(compressor);
     compressor.connect(masterGain);
     masterGain.connect(ctx.destination);
 
-    this.bodyInput = bodyWarmth;
+    this.bodyInput = bodyInput;
     this.cleanInput = compressor;
     this.masterGain = masterGain;
+  }
+
+  _retuneTaraf() {
+    if (!this.ctx || this.tarafFilters.length === 0) return;
+    const now = this.ctx.currentTime;
+    const saFreq = this.getSurPreset().freq;
+    for (const item of this.tarafFilters) {
+      const target = Math.max(80, Math.min(4000, saFreq * item.mult));
+      item.bp.frequency.cancelScheduledValues(now);
+      item.bp.frequency.setValueAtTime(Math.max(80, item.bp.frequency.value), now);
+      item.bp.frequency.exponentialRampToValueAtTime(target, now + 0.18);
+    }
   }
 
   async unlock() {
@@ -278,6 +475,7 @@ export class RababAudioEngine {
       const oldCtx = this.ctx;
 
       this.tanpura = null;
+      this.tarafFilters = [];
       this.bodyInput = null;
       this.cleanInput = null;
       this.masterGain = null;
@@ -309,8 +507,8 @@ export class RababAudioEngine {
     }
   }
 
-  _getBuffer(swar) {
-    const key = `${this.sur}:${swar.id}`;
+  _getBuffer(swar, variant = 0) {
+    const key = `${this.sur}:${swar.id}:${variant}`;
     let buffer = this.buffers.get(key);
     if (buffer) return buffer;
 
@@ -318,7 +516,7 @@ export class RababAudioEngine {
     if (!ctx) return null;
 
     const freq = this.getFrequency(swar);
-    const pcm = synthesizeRababNote(freq, ctx.sampleRate);
+    const pcm = synthesizeRababNote(freq, ctx.sampleRate, 1337, variant);
     buffer = ctx.createBuffer(1, pcm.length, ctx.sampleRate);
     buffer.copyToChannel(pcm, 0);
     this.buffers.set(key, buffer);
@@ -328,7 +526,7 @@ export class RababAudioEngine {
   preload(swars) {
     if (!this.ensureContext()) return;
     for (const swar of swars) {
-      this._getBuffer(swar);
+      this._getBuffer(swar, 0);
     }
   }
 
@@ -342,6 +540,7 @@ export class RababAudioEngine {
     if (!SUR_PRESETS[surId]) return this.getSurPreset();
     this.sur = surId;
     this._retuneTanpura();
+    this._retuneTaraf();
     return this.getSurPreset();
   }
 
@@ -358,17 +557,18 @@ export class RababAudioEngine {
 
     const droneFilter = ctx.createBiquadFilter();
     droneFilter.type = 'lowpass';
-    droneFilter.frequency.setValueAtTime(520, ctx.currentTime);
+    droneFilter.frequency.setValueAtTime(510, ctx.currentTime);
     droneFilter.Q.setValueAtTime(1.1, ctx.currentTime);
 
-    // Gentle low-volume Sa (lower), Pa (mandra), and Sa (madhya) harmonic hum.
+    // Gentle low-volume Sa (lower), Pa (mandra), Sa (madhya), and soft upper harmonics.
     const voiceSpecs = [
-      { mult: 0.5, type: 'sine', gain: 0.42 },
-      { mult: 0.5, type: 'triangle', gain: 0.08 },
-      { mult: 0.75, type: 'sine', gain: 0.28 },
-      { mult: 1.0, type: 'sine', gain: 0.24 },
-      { mult: 1.0, type: 'triangle', gain: 0.06 },
-      { mult: 1.5, type: 'sine', gain: 0.06 }
+      { mult: 0.5,  type: 'sine',     gain: 0.42 },
+      { mult: 0.5,  type: 'triangle', gain: 0.08 },
+      { mult: 0.75, type: 'sine',     gain: 0.28 },
+      { mult: 1.0,  type: 'sine',     gain: 0.24 },
+      { mult: 1.0,  type: 'triangle', gain: 0.06 },
+      { mult: 1.5,  type: 'sine',     gain: 0.06 },
+      { mult: 2.0,  type: 'sine',     gain: 0.025 }
     ];
 
     const oscillators = [];
@@ -390,7 +590,7 @@ export class RababAudioEngine {
     filterLfo.type = 'sine';
     filterLfo.frequency.setValueAtTime(0.09, ctx.currentTime);
     const filterLfoDepth = ctx.createGain();
-    filterLfoDepth.gain.setValueAtTime(135, ctx.currentTime);
+    filterLfoDepth.gain.setValueAtTime(130, ctx.currentTime);
     filterLfo.connect(filterLfoDepth);
     filterLfoDepth.connect(droneFilter.frequency);
     filterLfo.start(ctx.currentTime);
@@ -399,7 +599,7 @@ export class RababAudioEngine {
     ampLfo.type = 'sine';
     ampLfo.frequency.setValueAtTime(0.06, ctx.currentTime);
     const ampLfoDepth = ctx.createGain();
-    ampLfoDepth.gain.setValueAtTime(0.025, ctx.currentTime);
+    ampLfoDepth.gain.setValueAtTime(0.024, ctx.currentTime);
     ampLfo.connect(ampLfoDepth);
     ampLfoDepth.connect(breatheGain.gain);
     ampLfo.start(ctx.currentTime);
@@ -458,7 +658,15 @@ export class RababAudioEngine {
     }
 
     const useCustom = Boolean(this.customBuffer);
-    const buffer = useCustom ? this.customBuffer : this._getBuffer(swar);
+    let buffer;
+    if (useCustom) {
+      buffer = this.customBuffer;
+    } else {
+      // Alternate subtly between two organic pluck variants on repeated hits.
+      const nextVar = (this.variantToggle.get(swar.id) || 0) % 2;
+      this.variantToggle.set(swar.id, nextVar + 1);
+      buffer = this._getBuffer(swar, nextVar);
+    }
     if (!buffer) return null;
 
     const now = ctx.currentTime;
@@ -467,7 +675,15 @@ export class RababAudioEngine {
       : 1.0;
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    source.playbackRate.setValueAtTime(baseRate, now);
+
+    if (useCustom) {
+      source.playbackRate.setValueAtTime(baseRate, now);
+    } else {
+      // Subtle gut-string tension settle: starts ~5 cents sharp on pluck, settles cleanly.
+      const attackRate = baseRate * Math.pow(2, 5 / 1200);
+      source.playbackRate.setValueAtTime(attackRate, now);
+      source.playbackRate.exponentialRampToValueAtTime(baseRate, now + 0.048);
+    }
 
     const noteGain = ctx.createGain();
     noteGain.gain.setValueAtTime(Math.max(0.01, gain), now);
