@@ -5,6 +5,7 @@ A lightweight, dependency-free Progressive Web App (plain HTML, CSS, vanilla ES 
 - **Target Host:** GitHub Pages (`https://dg-code-source.github.io/rabab/`)
 - **Primary Device:** Android Chrome (Landscape-first, installed via "Add to Home Screen", offline-capable)
 - **Repository Root Layout:** Flat, static, relative-path (`./`) assets with `.nojekyll`
+- **Current work:** Audio quality upgrade, see [Section 9](#9-audio-quality-upgrade). It supersedes Section 4 where they differ.
 - **Execution Strategy:** Incremental vertical slices — after each phase passes its exit gate, commit and push upstream to `origin/main` before starting the next phase
 
 ---
@@ -361,3 +362,76 @@ flowchart LR
 - [ ] **Inc. 8 — Local & subpath serving:** Test both `http://localhost:8000/` and `http://localhost:8000/rabab/` to confirm `./` assets and `sw.js` register cleanly with zero 404s.
 - [ ] **Inc. 8 — Offline reload:** Load once, go offline in DevTools/Android airplane mode, reload, and confirm UI + plucked audio + tanpura continue working.
 - [ ] **Inc. 1–8 — Android Chrome UX checks:** Landscape & portrait layouts (zero clipping/scroll), instant first-tap audio unlock, warm woody pluck tone, smooth adjacent-pad meend glide, Wait-for-Me flow + gentle wrong-pad wobble, Demo playback sync & speed control, Tanpura toggle + Pitch retune, custom `.wav` upload + pitch slider + revert, Paste/Edit modal, Reset Audio recovery, and Add to Home Screen installability.
+
+---
+
+## 9. Audio Quality Upgrade
+
+Increments 0–8 are built. This section covers only the sound.
+
+### 9.1 What is wrong today (measured)
+
+Every pad from `प़` to `रें` was rendered in all three surs with both pluck variants at 48 kHz, then passed through an offline model of the graph in `_buildGraph()`, up to but not including the compressor.
+
+| Finding | Measurement | Cause in `audio-engine.js` |
+| --- | --- | --- |
+| **Volume jumps between pads** | 21–29 dB spread across pads in each sur. Before the body stage it is only 5–6 dB. | Body IR: +25 dB at 196 and 312 Hz, −17 dB at 400 Hz |
+| **Some pads sound like a plain hum** | Medium `रे` (311.8 Hz) and Low `म` (310.8 Hz) sit on the 312 Hz body mode. Their overtones are 30 dB or more below the fundamental. | Same |
+| **Tone changes at random from pad to pad** | The seed alone moves the level of one note by 5–6 dB. | The excitation is one period of random noise, so each pitch gets different overtones |
+| **Dull sound** | In most notes 95% of the energy is below about 1.5 kHz. | Several low-pass stages in series, ending at 2550 Hz |
+| **Taraf cannot be heard** | 43–79 dB below the main string. | Low send gain, and Q of 26–34 rings for only about 0.1–0.3 s |
+| **Likely distortion on loud pads** | Single notes peak at up to 3.7× full scale before the compressor. | Notes are normalized before the body stage; the 5 ms compressor attack lets the pluck through |
+| **Likely delay on first tap** | A 12-pad preload blocks for about 72 ms on the development machine; phone not measured. Variant 1 is not preloaded, so it renders on the second tap of a pad. | `preload()` runs on the main thread inside `pointerdown` |
+
+Tuning is good (within about 2 cents), so the delay-line pitch math stays as it is.
+
+### 9.2 Increments
+
+The order is by expected benefit. Each increment ends with the automated check and an ear check on the phone.
+
+#### Increment 9 — Audio check script
+- Add `tools/audio-check.mjs`: plain Node, no dependencies, not in the `sw.js` asset list.
+- Render every pad, sur and variant through the same body and filter chain. Report tuning, loudness, peak, overtone levels, decay and render time.
+- Write before/after `.wav` files outside the repo for listening.
+- **Exit gate:** reproduces the 9.1 figures on the current engine.
+
+#### Increment 10 — Even body and loudness (biggest fix)
+- Redesign the body IR: lower, broader modes that add colour to a flat direct path, with no deep cancellation. Remove the direct impulse from the IR, because `dryGain` already supplies it.
+- Set each note's level from its loudness **after** the body stage, not from its raw peak.
+- Set headroom for four overlapping notes plus tanpura. Use the compressor only as a safety limiter.
+- Fade the old voice when the same pad is struck again, and cap the number of ringing voices.
+- **Exit gate:** body response varies by at most 12 dB from 180 to 1500 Hz; pads within 3 dB of each other; variants within 1.5 dB; no clipping in a rendered four-note overlap with tanpura.
+
+#### Increment 11 — Realistic pluck
+- Replace the noise burst with a shaped pluck: a string displaced at a set position, softened by plectrum width, plus a small amount of noise for texture.
+- Keep pluck position and brightness consistent across the range, varying smoothly with pitch.
+- Replace linear interpolation in the string loop, which dulls each pitch by a different amount, with a tuned all-pass or higher-order interpolator.
+- Give the paired strings a fast early decay and a longer quiet tail.
+- Raise the final low-pass from 2550 Hz to about 4.5–5 kHz, adjusted by ear so it stays woody and not sitar-like.
+- Use 3–4 subtle variants without immediate repeats. Make soft plucks darker, not just quieter.
+- **Exit gate:** tuning within 3 cents; overtones 2–5 within 25 dB of the strongest partial on every pad, except nulls due to pluck position; no pad stands out when playing `सा`–`सां`.
+
+#### Increment 12 — No render delay
+- Render notes in a module Web Worker, current sur first, then the others. Fall back to small main-thread chunks.
+- Begin at page load, before the first tap. This needs a fixed render rate, since `AudioContext` is created on the first gesture; the browser resamples if the device rate differs.
+- Prepare all variants, and never synthesize inside a touch handler once ready.
+- **Exit gate:** no synthesis during `pointerdown` after warm-up; no audible delay or glitch in fast tapping on the phone.
+
+#### Increment 13 — Taraf, tanpura and space
+- **Taraf:** ring for about 1.5–3 s, tuned to `सा`, `प` and the swars used in the shabad, at roughly 25–30 dB below the main string.
+- **Tanpura:** replace the steady oscillator hum with a pre-rendered, looping `प सा सा सा़` pluck cycle with gentle jivari shimmer, one loop per sur.
+- **Space:** add a short, quiet stereo room to the rabab only.
+- **Exit gate:** taraf is noticeable when muted and unmuted but never masks the melody; the tanpura loop has no audible seam; no crackle on the phone with everything on.
+
+#### Increment 14 — Recorded rabab samples (optional)
+- Synthesis can become even, warm and convincing, but real recordings are the best route to a true rabab sound.
+- Needs 5–6 dry single notes across the range, 2 takes each, self-recorded or with a verified CC0 licence. Record the source and licence in `README.md`.
+- Shift each sample by at most 2–3 semitones, bypass the synthetic body, and match loudness to 9.2 targets. Keep the synth as fallback.
+- Budget: about 1.5 MB in total, cached by `sw.js` for offline use.
+- **Exit gate:** preferred over the Increment 13 synth in a blind A/B on the phone; otherwise do not ship it.
+
+### 9.3 Rules for every increment
+- Change `audio-engine.js` and, where needed, `app.js`. No frameworks, build step or CDN.
+- Bump `CACHE_NAME` in `sw.js` each time (currently `rabab-pwa-v4`), or installed phones keep the old sound. Add any new runtime file to `ASSETS`.
+- Recheck meend, demo, custom `.wav`, sur change and Reset Audio.
+- Ear check on both the phone speaker and headphones. The numeric targets are starting points; if they conflict with the ear check, the ear wins and the target is updated here.
