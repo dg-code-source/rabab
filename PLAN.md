@@ -5,6 +5,7 @@ A lightweight, dependency-free Progressive Web App (plain HTML, CSS, vanilla ES 
 - **Target Host:** GitHub Pages (`https://dg-code-source.github.io/rabab/`)
 - **Primary Device:** Android Chrome (Landscape-first, installed via "Add to Home Screen", offline-capable)
 - **Repository Root Layout:** Flat, static, relative-path (`./`) assets with `.nojekyll`
+- **Execution Strategy:** Incremental vertical slices — each increment leaves the app runnable, verified by an explicit exit gate, and checkpointed in git before the next begins
 
 ---
 
@@ -198,23 +199,165 @@ Using Just Intonation ratios ensures beatless consonance against the Sa–Pa tan
 
 ---
 
-## 7. Implementation Milestones
+## 7. Incremental Execution Plan
 
-1. **Scaffold & Static Assets:** Create `.nojekyll`, `icon.svg`, `manifest.json`, `sw.js`, and `README.md`.
-2. **Shabad Data & Parser (`shabads.js`):** Implement canonical swar table, pre-loaded warm-ups + *Main Banjaaran Raam Ki*, dynamic pad-range builder, and forgiving Devanagari/English parser; verify parser edge cases with Node script.
-3. **Audio Engine (`audio-engine.js`):** Implement fractional-delay pre-rendered Karplus-Strong synthesis, woody resonator bus, meend pitch glide, tanpura drone, `Low`/`Medium`/`High` retuning, custom `.wav` decode + fine-tune slider, and Reset Audio teardown/rebuild.
-4. **UI Shell & Styling (`index.html`, `styles.css`):** Build minimalist top bar, lyric/swar guide, carved-wood pad deck (landscape-first + portrait fallback), Paste/Edit modal, and Settings drawer with touch-safe rules.
-5. **App Controller (`app.js`):** Wire state, Wait-for-Me progression, Demo auto-player, Pointer Event tap/glide handler, modal/drawer actions, lifecycle resilience, and Service Worker registration.
-6. **Verification & Polish:** Audit paths, syntax, offline caching, subpath hosting, and interactive playback on desktop + Android Chrome.
+Execute strictly one increment at a time. **Rule:** do not start increment `N+1` until increment `N` runs cleanly, passes its exit gate, and is committed as a reversible checkpoint.
+
+```mermaid
+flowchart LR
+  I0["0. Scaffold"] --> I1["1. Playable Pluck"]
+  I1 --> I2["2. Shabads & Deck"]
+  I2 --> I3["3. Wait-for-Me"]
+  I3 --> I4["4. Demo & Tanpura"]
+  I4 --> I5["5. Meend Glide"]
+  I5 --> I6["6. Paste Parser"]
+  I6 --> I7["7. Settings & .wav"]
+  I7 --> I8["8. Offline PWA"]
+```
+
+| Inc. | Deliverable (User-Visible State) | Files Touched | Key Dependency |
+| --- | --- | --- | --- |
+| **0** | Static parchment shell ready for GitHub Pages subpath | `.nojekyll`, `icon.svg`, `manifest.json`, `README.md`, minimal `index.html`, `styles.css` | — |
+| **1** | Tap `सा`–`सां` pads and hear warm woody Karplus-Strong plucks | `audio-engine.js` (core), minimal `index.html`, `styles.css`, `app.js` | Inc. 0 |
+| **2** | Select pre-loaded pieces; dynamic 1.5-octave landscape/portrait deck | `shabads.js` (data + deck builder), `index.html`, `styles.css`, `app.js` | Inc. 1 |
+| **3** | Guided Wait-for-Me practice with soft wrong-pad feedback & restart icons | `index.html`, `styles.css`, `app.js` | Inc. 2 |
+| **4** | Listen-first Demo mode, Sa–Pa tanpura drone, & `Low`/`Medium`/`High` retune | `audio-engine.js`, `index.html`, `styles.css`, `app.js` | Inc. 3 |
+| **5** | Smooth adjacent-pad meend pitch glide (no extra controls) | `audio-engine.js`, `app.js` | Inc. 4 |
+| **6** | Forgiving Devanagari/English Paste & Edit Shabad modal (session-only) | `shabads.js` (parser), `index.html`, `styles.css`, `app.js` | Inc. 5 |
+| **7** | Settings drawer: Demo speed, custom `.wav` + pitch slider, Reset Audio | `audio-engine.js`, `index.html`, `styles.css`, `app.js` | Inc. 6 |
+| **8** | Cache-first Service Worker, subpath & offline audit, final polish | `sw.js`, `app.js`, `README.md` | Inc. 7 |
 
 ---
 
-## 8. Verification Checklist
+### Increment 0 — Repo & Static Hosting Scaffold
+- **Goal:** Establish a valid, zero-dependency static shell that works under any `./` subpath.
+- **Files:** `.nojekyll`, `icon.svg`, `manifest.json`, `README.md`, minimal `index.html` and `styles.css` (warm parchment background, title, centered placeholder deck container).
+- **Scope:** Relative `./` links only; `manifest.json` configured with `"start_url": "./"`, `"scope": "./"`, `"display": "standalone"`, `"orientation": "any"`, and `./icon.svg`.
+- **Exit Gate:**
+  - `manifest.json` parses as valid JSON; zero external URLs or leading `/` paths.
+  - `python3 -m http.server 8000` serves both `/` and `/rabab/` with HTTP 200 and zero console/404 errors.
+- **Commit Checkpoint:** `Scaffold static PWA shell and GitHub Pages assets`
 
-- [ ] **Zero external dependencies & secrets:** Grep confirms no `http(s)://` asset/CDN URLs, no leading `/` local asset paths, and no hardcoded tokens.
-- [ ] **Syntax & manifest checks:** Validate `manifest.json` JSON and check JS syntax across `audio-engine.js`, `shabads.js`, `app.js`, and `sw.js`.
-- [ ] **Parser tests:** Verify Devanagari (`नि़`, `ध़`, `प़`, `सां`, `रें`, `ग॒`, `म॑`), English full/shorthand (`Sa Re Ga`, `S r G M M# P d N`), bars `|`, commas, holds `-`, lyric+swar alternating lines, swar-only lines, and invalid-input recovery.
-- [ ] **Pitch accuracy tests:** Verify `Low`/`Medium`/`High` base frequencies, JI ratios, and fractional Karplus-Strong delay line tuning across all pads including `रें`.
-- [ ] **Local & subpath serving:** Test both `http://localhost:8000/` and `http://localhost:8000/rabab/` to confirm `./` assets and `sw.js` register cleanly with zero 404s.
-- [ ] **Offline reload:** Load once, go offline in DevTools/Android airplane mode, reload, and confirm UI + plucked audio + tanpura continue working.
-- [ ] **Android Chrome UX checks:** Landscape & portrait layouts (zero clipping/scroll), instant first-tap audio unlock, warm woody pluck tone, smooth adjacent-pad meend glide, Wait-for-Me flow + gentle wrong-pad wobble, Demo playback sync & speed control, Tanpura toggle + Pitch retune, custom `.wav` upload + pitch slider + revert, Paste/Edit modal, Reset Audio recovery, and Add to Home Screen installability.
+### Increment 1 — First Playable Woody Pluck (Core Audio Proof)
+- **Goal:** Validate the rabab sound quality, tuning accuracy, and touch latency early on a real Android phone before investing in higher-level UI.
+- **Files:** `audio-engine.js` (core), updates to `index.html`, `styles.css`, and `app.js`.
+- **Scope:**
+  - `AudioContext` lazy unlock strictly on first user gesture.
+  - `Medium` (C#4 / `277.18 Hz`) Just Intonation ratios (`सा`–`सां`).
+  - Pre-rendered fractional-delay Karplus-Strong synthesis (`sampleRate / freq - 0.5`), damped gut-string decay, woody resonator bus (`~270 Hz` peaking + `2.2–2.8 kHz` low-pass), gentle soft limiter.
+  - Minimal carved-wood horizontal row of 8 pads (`सा`–`सां`) using `pointerdown` with `touch-action: none` and `user-select: none`.
+- **Exit Gate:**
+  - Node check verifies JS syntax and pitch/delay math for `सा`–`सां`.
+  - Browser/Android tap produces an immediate, warm, dry woody pluck with no metallic buzz, no click/pop, accurate `सां` octave tuning, and no scroll/zoom.
+  - **Pause for quick ear-check:** adjust damping, pluck brightness, or body EQ now while `audio-engine.js` is tiny.
+- **Commit Checkpoint:** `Add Karplus-Strong rabab audio engine and basic playable pads`
+
+### Increment 2 — Pre-Loaded Shabads & Dynamic Pad Deck
+- **Goal:** Load the full starter repertoire and deliver the responsive landscape-first / portrait-safe carved-wood deck.
+- **Files:** `shabads.js` (canonical swar table, the 3 pre-loaded pieces verbatim, dynamic beginner-safe pad-range builder), updates to `index.html`, `styles.css`, and `app.js`.
+- **Scope:**
+  - Pre-load *अलंकार 1*, *अलंकार 2*, and *मैं बंजारन राम की* (default active).
+  - Compact top-bar Shabad selector dropdown; subtle starter-melody attribution label.
+  - Dynamic deck sizing (~10–12 pads in normal ranges, e.g., `प़ ध़ नि़`–`रें` for *मैं बंजारन राम की*, automatically including komal/tivra tokens if present).
+  - Full parchment/wood/saffron styling with `100dvh`, `env(safe-area-inset-*)`, landscape single row, and portrait two-row fallback.
+  - Clear Devanagari mark rendering (`नि़`, `ध़`, `प़`, `सां`, `रें`, `ग॒`, `म॑`).
+- **Exit Gate:**
+  - Node check validates every pre-loaded piece's tokens, semitones, and JI ratios, plus dynamic deck outputs.
+  - Landscape and portrait views fit all pads with zero clipping, zero scrolling, and readable combining marks on mobile viewport sizes.
+  - Switching shabads updates the deck and plays accurate notes on every pad.
+- **Commit Checkpoint:** `Add pre-loaded shabads and dynamic responsive pad deck`
+
+### Increment 3 — Guided "Wait for Me" Practice Mode
+- **Goal:** Complete the core beginner learn-by-tapping loop.
+- **Files:** `index.html`, `styles.css`, `app.js`.
+- **Scope:**
+  - Lyric bar showing current Devanagari line and corresponding swar pills directly beneath, highlighting the active target swar.
+  - Matching pad glows softly in saffron/gold and waits for the user to tap it.
+  - `-` hold tokens render subtly and auto-skip as tap requirements.
+  - Wrong tap plays softly (~0.45× gain) with gentle dim/wobble CSS (honoring `prefers-reduced-motion`), keeping target glowing.
+  - **Restart Line** and **Restart Shabad** icon buttons beside the lyric bar.
+  - Calm transition between lines and gentle completion state with quick replay.
+- **Exit Gate:**
+  - Play through *मैं बंजारन राम की* lines 1–6 start-to-finish purely by following highlighted pads.
+  - Confirm wrong taps never advance, never buzz harshly, and always sound noticeably softer.
+  - Confirm Restart Line and Restart Shabad reset state and glow immediately.
+- **Commit Checkpoint:** `Implement Wait-for-Me guided practice mode`
+
+### Increment 4 — Demo Playback, Tanpura Drone & Pitch / Sur Selector
+- **Goal:** Finish all minimalist main-screen controls so the user can listen first, sing along, and match their vocal range.
+- **Files:** `audio-engine.js`, `index.html`, `styles.css`, `app.js`.
+- **Scope:**
+  - `Low` (`233.08 Hz` / A#3), `Medium` (`277.18 Hz` / C#4, default), and `High` (`329.63 Hz` / E4) presets with buffer caching keyed by `${sur}:${swarId}`.
+  - Continuous low-volume Sa–Pa (+ lower Sa) tanpura drone with slow LFO filter/amplitude breathing and click-free fades on toggle and retune.
+  - **▶ Play Demo / Stop** auto-player stepping at a calm Kirtan pace, honoring `-` holds as extra beat pauses and syncing both swar pills and pad glows.
+  - Clean cancellation: tapping any pad, switching shabad, or cycling sur stops Demo playback cleanly.
+- **Exit Gate:**
+  - Node check verifies `Low`/`Medium`/`High` frequencies and ratios.
+  - Demo plays all 3 pre-loaded pieces in sync with visible holds.
+  - Tanpura feels soothing with zero clicks on toggle; cycling Pitch/Sur smoothly retunes drone and plucks together.
+- **Commit Checkpoint:** `Add demo playback, tanpura drone, and pitch presets`
+
+### Increment 5 — Effortless Meend (Pitch Glide)
+- **Goal:** Enable expressive rabab-like slides between neighboring pads without any extra UI controls.
+- **Files:** `audio-engine.js`, `app.js`.
+- **Scope:**
+  - Active voice tracking in `audio-engine.js` with `playbackRate.exponentialRampToValueAtTime(targetFreq / anchorFreq, now + glideSeconds)` (anchored via `setValueAtTime`, guarded > 0).
+  - Multi-touch-safe `pointerId` tracking on the pad deck using cached pad bounding rects (refreshed on resize/orientation/render) or `document.elementFromPoint`.
+  - Smooth glide within 2–3 semitones of anchor note; graceful release + soft re-pluck if sliding farther.
+  - Gliding onto the current target swar advances Wait-for-Me naturally; clean cleanup on `pointerup`/`pointercancel`.
+- **Exit Gate:**
+  - Tap produces crisp normal pluck.
+  - Dragging smoothly across adjacent pads glides pitch continuously on Android Chrome without page scroll, zoom, pull-to-refresh, or stuck notes.
+  - Dragging > 3 semitones transitions cleanly to a fresh pluck without cartoonish stretching.
+- **Commit Checkpoint:** `Add pointer-tracked meend pitch glide`
+
+### Increment 6 — Forgiving Paste / Edit Shabad Overlay
+- **Goal:** Let beginners paste or edit custom shabad lines in real-world Devanagari or English formats.
+- **Files:** `shabads.js` (parser), `index.html`, `styles.css`, `app.js`.
+- **Scope:**
+  - Clean session-only overlay with a 2-line format example and keyboard-safe scrollable textarea.
+  - `.normalize('NFC')` input normalization, bar/comma/whitespace tolerance, `-`/`–`/`—` hold tokens.
+  - Devanagari marks (`़`, `.`, `ं`, `'`, `॒`, `_`, `॑`, `#`) regardless of combining order, plus English full (`Sa Re Ga Ma Pa Dha Ni`) and shorthand (`S R G M P D N`, lowercase `r g d n`, `M` shuddha, `M#`/`Ma#`/`m#` tivra).
+  - Alternating lyric+swar pairing and standalone swar-only support; ≥ 75% token match heuristic.
+  - Invalid/empty input preserves current shabad and shows a gentle inline hint.
+- **Exit Gate:**
+  - Automated Node parser test suite passes covering `नि़`, `ध़`, `प़`, `सां`, `रें`, `ग॒`, `म॑`, English full/shorthand, messy separators, holds, alternating/swar-only lines, and invalid input.
+  - Pasting a line containing `ग॒`, `नि॒`, and `म॑` automatically adds those pads to the deck and plays accurate pitches.
+- **Commit Checkpoint:** `Add forgiving Devanagari/English shabad parser and editor overlay`
+
+### Increment 7 — Settings Drawer, Custom `.wav` & Android Audio Resilience
+- **Goal:** Deliver secondary controls and robust recovery from phone sleep/audio stalls without crowding the main screen.
+- **Files:** `audio-engine.js`, `index.html`, `styles.css`, `app.js`.
+- **Scope:**
+  - Gear icon opening a clean slide-over Settings drawer.
+  - Demo Speed slider (calm Kirtan range, no BPM/metronome jargon).
+  - Optional local `.wav` loader (`file.arrayBuffer()` + `ctx.decodeAudioData`), fine-tune pitch slider (`-12` to `+12` semitones/cents), body-EQ bypass for custom samples, inline error message on corrupt/unsupported files, and **Revert to Built-In Rabab** button.
+  - `visibilitychange` resume for `suspended`/`interrupted` contexts.
+  - **Reset Audio** button tearing down (`close()` in try/catch), clearing buffers/nodes, rebuilding `AudioContext`, and restoring tanpura if it was on.
+- **Exit Gate:**
+  - Demo Speed visibly scales playback pace while keeping holds proportional.
+  - Local `.wav` loads offline, tracks pitch across pads, aligns to tanpura via slider, handles invalid files gracefully, and reverts cleanly to built-in rabab.
+  - Locking/unlocking phone and clicking Reset Audio both recover sound cleanly with no duplicate tanpura drones.
+- **Commit Checkpoint:** `Add settings drawer, custom wav loader, and audio recovery`
+
+### Increment 8 — Offline PWA, Subpath Audit & Final Polish
+- **Goal:** Ship an installable, fully offline PWA verified locally, under a subpath, and on GitHub Pages.
+- **Files:** `sw.js`, `app.js` (SW registration), `README.md` (final test & install instructions).
+- **Scope:**
+  - Versioned cache-first Service Worker (`rabab-pwa-v1`) pre-caching `./`, `./index.html`, `./styles.css`, `./audio-engine.js`, `./shabads.js`, `./app.js`, `./manifest.json`, `./icon.svg` and pruning stale caches on `activate`.
+  - Safe `./sw.js` registration scoped to `./` only on `https:` or `localhost`/`127.0.0.1` (graceful no-op on `file://`).
+  - Complete path, offline, and documentation audit; enable GitHub Pages on `dg-code-source/rabab` and verify live URL.
+- **Exit Gate:** Every item in Section 8 passes.
+- **Commit Checkpoint:** `Add offline service worker and finalize PWA polish`
+
+---
+
+## 8. Final Verification Checklist
+
+- [ ] **Inc. 0 — Zero external dependencies & secrets:** Grep confirms no `http(s)://` asset/CDN URLs, no leading `/` local asset paths, and no hardcoded tokens.
+- [ ] **Inc. 0–8 — Syntax & manifest checks:** Validate `manifest.json` JSON and check JS syntax across `audio-engine.js`, `shabads.js`, `app.js`, and `sw.js`.
+- [ ] **Inc. 1 & 4 — Pitch accuracy tests:** Verify `Low`/`Medium`/`High` base frequencies, JI ratios, and fractional Karplus-Strong delay line tuning across all pads including `रें`.
+- [ ] **Inc. 2 & 6 — Parser & deck tests:** Verify pre-loaded pieces, dynamic pad builder, Devanagari (`नि़`, `ध़`, `प़`, `सां`, `रें`, `ग॒`, `म॑`), English full/shorthand (`Sa Re Ga`, `S r G M M# P d N`), bars `|`, commas, holds `-`, lyric+swar alternating lines, swar-only lines, and invalid-input recovery.
+- [ ] **Inc. 8 — Local & subpath serving:** Test both `http://localhost:8000/` and `http://localhost:8000/rabab/` to confirm `./` assets and `sw.js` register cleanly with zero 404s.
+- [ ] **Inc. 8 — Offline reload:** Load once, go offline in DevTools/Android airplane mode, reload, and confirm UI + plucked audio + tanpura continue working.
+- [ ] **Inc. 1–8 — Android Chrome UX checks:** Landscape & portrait layouts (zero clipping/scroll), instant first-tap audio unlock, warm woody pluck tone, smooth adjacent-pad meend glide, Wait-for-Me flow + gentle wrong-pad wobble, Demo playback sync & speed control, Tanpura toggle + Pitch retune, custom `.wav` upload + pitch slider + revert, Paste/Edit modal, Reset Audio recovery, and Add to Home Screen installability.
