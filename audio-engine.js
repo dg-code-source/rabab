@@ -151,6 +151,7 @@ export class RababAudioEngine {
     this.customBuffer = null;
     this.customFileName = '';
     this.customFineTuneSemitones = 0;
+    this._resetPromise = null;
   }
 
   getSurPreset() {
@@ -270,32 +271,42 @@ export class RababAudioEngine {
   }
 
   async resetAudio(swarsToPreload = []) {
-    const wasTanpuraOn = this.tanpuraEnabled;
-    const oldCtx = this.ctx;
+    if (this._resetPromise) return this._resetPromise;
 
-    this.tanpura = null;
-    this.bodyInput = null;
-    this.cleanInput = null;
-    this.masterGain = null;
-    this.buffers.clear();
-    this.ctx = null;
+    this._resetPromise = (async () => {
+      const wasTanpuraOn = this.tanpuraEnabled;
+      const oldCtx = this.ctx;
 
-    if (oldCtx) {
-      try {
-        await oldCtx.close();
-      } catch {
-        // Ignore close errors on stalled contexts.
+      this.tanpura = null;
+      this.bodyInput = null;
+      this.cleanInput = null;
+      this.masterGain = null;
+      this.buffers.clear();
+      this.ctx = null;
+
+      if (oldCtx) {
+        try {
+          await oldCtx.close();
+        } catch {
+          // Ignore close errors on stalled contexts.
+        }
       }
-    }
 
-    const unlocked = await this.unlock();
-    if (swarsToPreload.length > 0 && !this.customBuffer) {
-      this.preload(swarsToPreload);
+      const unlocked = await this.unlock();
+      if (swarsToPreload.length > 0 && !this.customBuffer) {
+        this.preload(swarsToPreload);
+      }
+      if (wasTanpuraOn && this.tanpuraEnabled) {
+        await this.setTanpuraEnabled(true);
+      }
+      return unlocked;
+    })();
+
+    try {
+      return await this._resetPromise;
+    } finally {
+      this._resetPromise = null;
     }
-    if (wasTanpuraOn) {
-      await this.setTanpuraEnabled(true);
-    }
-    return unlocked;
   }
 
   _getBuffer(swar) {
@@ -414,10 +425,13 @@ export class RababAudioEngine {
   }
 
   async setTanpuraEnabled(enabled) {
-    this.tanpuraEnabled = Boolean(enabled);
-    if (this.tanpuraEnabled) {
+    const targetEnabled = Boolean(enabled);
+    this.tanpuraEnabled = targetEnabled;
+
+    if (targetEnabled) {
       await this.unlock();
-      if (!this.ctx) return false;
+      // Abort if the user toggled tanpura off or reset audio while unlocking.
+      if (!this.tanpuraEnabled || !this.ctx) return false;
       const drone = this._buildTanpura();
       const now = this.ctx.currentTime;
       drone.output.gain.cancelScheduledValues(now);
@@ -485,6 +499,12 @@ export class RababAudioEngine {
 
     source.onended = () => {
       voice.active = false;
+      try {
+        source.disconnect();
+        noteGain.disconnect();
+      } catch {
+        // Safe to ignore if context was already torn down.
+      }
     };
 
     source.start(now);
@@ -506,7 +526,11 @@ export class RababAudioEngine {
     const now = this.ctx.currentTime;
     const currentRate = Math.max(0.25, param.value || voice.baseRate);
 
-    param.cancelScheduledValues(now);
+    if (typeof param.cancelAndHoldAtTime === 'function') {
+      param.cancelAndHoldAtTime(now);
+    } else {
+      param.cancelScheduledValues(now);
+    }
     param.setValueAtTime(currentRate, now);
     param.exponentialRampToValueAtTime(targetRate, now + glideSec);
     voice.currentSwar = targetSwar;

@@ -43,6 +43,7 @@ const padDeck = document.getElementById('padDeck');
 
 const activePointers = new Map();
 const padBySwarId = new Map();
+const wrongTimers = new WeakMap();
 let padHitAreas = [];
 
 let shabads = [...PRELOADED_SHABADS];
@@ -53,6 +54,7 @@ let tokenIndex = 0;
 let isComplete = false;
 let advanceTimer = null;
 let isDemoPlaying = false;
+let demoStartToken = 0;
 let demoTimer = null;
 let demoPressTimer = null;
 let demoTokenIndex = -1;
@@ -83,7 +85,9 @@ function updateDemoButton() {
 }
 
 function stopDemo() {
-  if (!isDemoPlaying && demoTimer === null) return;
+  // Bump start token so any in-flight toggleDemo() unlock await cancels cleanly.
+  demoStartToken += 1;
+  if (!isDemoPlaying && demoTimer === null && demoPressTimer === null) return;
   clearDemoTimer();
   isDemoPlaying = false;
   demoTokenIndex = -1;
@@ -157,8 +161,11 @@ async function toggleDemo() {
     stopDemo();
     return;
   }
+  const myToken = ++demoStartToken;
   clearAdvanceTimer();
   await audio.unlock();
+  // Bail out if another action cancelled or superseded this demo start.
+  if (myToken !== demoStartToken || isDemoPlaying) return;
   audio.preload(deckSwars);
 
   if (isComplete) {
@@ -174,8 +181,9 @@ async function toggleDemo() {
 async function toggleTanpura() {
   const next = !audio.tanpuraEnabled;
   const active = await audio.setTanpuraEnabled(next);
-  tanpuraBtn.classList.toggle('is-active', active);
-  tanpuraBtn.setAttribute('aria-pressed', String(active));
+  const actual = Boolean(audio.tanpuraEnabled && active);
+  tanpuraBtn.classList.toggle('is-active', actual);
+  tanpuraBtn.setAttribute('aria-pressed', String(actual));
 }
 
 function handleCycleSur() {
@@ -293,7 +301,15 @@ function isPadStillHeld(pad, excludePointerId = null) {
   return false;
 }
 
+function clearActivePointers() {
+  for (const entry of activePointers.values()) {
+    if (entry.voice) entry.voice.stop(0.03);
+  }
+  activePointers.clear();
+}
+
 function renderDeck() {
+  clearActivePointers();
   deckSwars = buildDeckSwars(activeShabad);
   padDeck.innerHTML = '';
   padBySwarId.clear();
@@ -392,10 +408,16 @@ function renderGuide() {
 }
 
 function triggerWrongFeedback(pad) {
+  const prevTimer = wrongTimers.get(pad);
+  if (prevTimer) clearTimeout(prevTimer);
   pad.classList.remove('is-wrong');
   void pad.offsetWidth;
   pad.classList.add('is-wrong');
-  window.setTimeout(() => pad.classList.remove('is-wrong'), 280);
+  const timerId = window.setTimeout(() => {
+    wrongTimers.delete(pad);
+    pad.classList.remove('is-wrong');
+  }, 280);
+  wrongTimers.set(pad, timerId);
 }
 
 function advanceWaitForMe() {
@@ -538,6 +560,7 @@ function openPasteModal() {
 
 function closePasteModal() {
   pasteModal.hidden = true;
+  pasteBtn.focus();
 }
 
 function handleLoadPaste() {
@@ -548,13 +571,16 @@ function handleLoadPaste() {
     return;
   }
 
-  // Session-only custom shabad list (replace previous entry with same title if re-edited).
+  // Session-only custom shabad list. Avoid confusing duplicate names when editing a preloaded piece.
   const newShabad = result.shabad;
   if (activeShabad.isCustom && newShabad.title === activeShabad.title) {
     const idx = shabads.findIndex((s) => s.id === activeShabad.id);
     if (idx !== -1) shabads[idx] = newShabad;
     else shabads.push(newShabad);
   } else {
+    if (!activeShabad.isCustom && newShabad.title === activeShabad.title) {
+      newShabad.title = `${newShabad.title} (Edited)`;
+    }
     shabads.push(newShabad);
   }
 
@@ -579,6 +605,7 @@ function openSettings() {
 
 function closeSettings() {
   settingsBackdrop.hidden = true;
+  settingsBtn.focus();
 }
 
 function updateDemoSpeedLabel() {
@@ -595,9 +622,17 @@ function updatePitchMatchLabel() {
 
 async function handleResetAudio() {
   stopDemo();
+  clearActivePointers();
+  resetAudioBtn.disabled = true;
   audioStatusHint.textContent = 'Resetting audio…';
-  await audio.resetAudio(deckSwars);
-  audioStatusHint.textContent = 'Audio reset and ready.';
+  try {
+    await audio.resetAudio(deckSwars);
+    audioStatusHint.textContent = 'Audio reset and ready.';
+  } finally {
+    resetAudioBtn.disabled = false;
+    tanpuraBtn.classList.toggle('is-active', audio.tanpuraEnabled);
+    tanpuraBtn.setAttribute('aria-pressed', String(audio.tanpuraEnabled));
+  }
 }
 
 async function handleCustomWavSelected(e) {
@@ -687,11 +722,17 @@ function registerServiceWorker() {
   const isLocal = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
   if (protocol !== 'https:' && !isLocal) return;
 
-  window.addEventListener('load', () => {
+  const doRegister = () => {
     navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
       // Service worker registration may be blocked in private/restricted browsing.
     });
-  });
+  };
+
+  if (document.readyState === 'complete') {
+    doRegister();
+  } else {
+    window.addEventListener('load', doRegister, { once: true });
+  }
 }
 
 registerServiceWorker();

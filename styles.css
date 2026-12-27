@@ -425,7 +425,7 @@ body {
 }
 
 .pad-base {
-  font-size: clamp(1.1rem, 2.7vw, 2.05rem);
+  font-size: clamp(0.88rem, 2.5vw, 2.05rem);
   line-height: 1.15;
   text-shadow: 0 2px 3px rgba(32, 14, 5, 0.72);
 }
@@ -770,9 +770,14 @@ body {
 }
 
 @media (orientation: portrait) {
+  .shabad-subtitle {
+    white-space: normal;
+  }
+
   .pad-deck {
     display: grid;
     grid-template-columns: repeat(var(--portrait-cols, 4), minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
     gap: 7px;
   }
 

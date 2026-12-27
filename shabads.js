@@ -90,22 +90,23 @@ export function parseSwarToken(raw) {
   // Use NFD so precomposed nukta letters like ऩि (U+0929) or ऱे (U+0931) split cleanly
   // into their base consonant + combining nukta (U+093C) before mark extraction.
   let token = raw.normalize('NFD').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
-  if (!token || token === '|' || token === ',' || token === ';') return null;
+  if (!token || token === '|' || token === ',' || token === ';' || token === '।' || token === '॥') return null;
   if (token === '-' || token === '–' || token === '—') return createHold('-');
 
   // Normalize smart quotes / prime symbols to ASCII apostrophe for upper octave.
   token = token.replace(/[’′`]/g, "'");
 
-  let octave = 0;
+  let hasLower = false;
+  let hasUpper = false;
   let hasKomal = false;
   let hasTivra = false;
 
   if (/[\u093C.]/.test(token)) {
-    octave = -1;
+    hasLower = true;
     token = token.replace(/[\u093C.]/g, '');
   }
   if (/[\u0902\u0901']/.test(token)) {
-    octave = 1;
+    hasUpper = true;
     token = token.replace(/[\u0902\u0901']/g, '');
   }
   if (/[\u0952_]/.test(token)) {
@@ -117,7 +118,9 @@ export function parseSwarToken(raw) {
     token = token.replace(/[\u0951#]/g, '');
   }
 
-  if (!token || (hasKomal && hasTivra)) return null;
+  token = token.normalize('NFC');
+  if (!token || (hasLower && hasUpper) || (hasKomal && hasTivra)) return null;
+  const octave = hasLower ? -1 : hasUpper ? 1 : 0;
 
   // 1) Try Devanagari swar base.
   const devBase = DEVANAGARI_BASE_ALIASES.get(token);
@@ -151,10 +154,12 @@ export function analyzeSwarLine(lineText) {
     .normalize('NFC')
     .replace(/[\u200B-\u200D\uFEFF]/g, '')
     .replace(/[–—]/g, '-')
-    .replace(/([|,;])/g, ' $1 ')
+    .replace(/([|,;।॥])/g, ' $1 ')
     .replace(/(-+)/g, ' $1 ');
 
-  const rawParts = cleaned.split(/\s+/).filter((part) => part && part !== '|' && part !== ',' && part !== ';');
+  const rawParts = cleaned
+    .split(/\s+/)
+    .filter((part) => part && part !== '|' && part !== ',' && part !== ';' && part !== '।' && part !== '॥');
   if (rawParts.length === 0) {
     return { isSwarLine: false, tokens: [], swarCount: 0, ratio: 0 };
   }
