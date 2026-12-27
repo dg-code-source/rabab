@@ -3,6 +3,9 @@ import { PRELOADED_SHABADS, DEFAULT_SHABAD_ID, buildDeckSwars } from './shabads.
 
 const audio = new RababAudioEngine();
 const shabadSelect = document.getElementById('shabadSelect');
+const demoBtn = document.getElementById('demoBtn');
+const tanpuraBtn = document.getElementById('tanpuraBtn');
+const surBtn = document.getElementById('surBtn');
 const lineMeta = document.getElementById('lineMeta');
 const lyricText = document.getElementById('lyricText');
 const swarStrip = document.getElementById('swarStrip');
@@ -21,6 +24,140 @@ let lineIndex = 0;
 let tokenIndex = 0;
 let isComplete = false;
 let advanceTimer = null;
+let isDemoPlaying = false;
+let demoTimer = null;
+let demoPressTimer = null;
+let demoTokenIndex = -1;
+let demoSpeed = 1.0;
+
+const BASE_DEMO_STEP_MS = 720;
+
+function clearDemoTimer() {
+  if (demoTimer !== null) {
+    clearTimeout(demoTimer);
+    demoTimer = null;
+  }
+  if (demoPressTimer !== null) {
+    clearTimeout(demoPressTimer);
+    demoPressTimer = null;
+  }
+}
+
+function updateSurButton() {
+  const preset = audio.getSurPreset();
+  surBtn.textContent = `${preset.label} · ${preset.note}`;
+}
+
+function updateDemoButton() {
+  demoBtn.textContent = isDemoPlaying ? '■ Stop' : '▶ Demo';
+  demoBtn.classList.toggle('is-active', isDemoPlaying);
+  demoBtn.setAttribute('aria-pressed', String(isDemoPlaying));
+}
+
+function stopDemo() {
+  if (!isDemoPlaying && demoTimer === null) return;
+  clearDemoTimer();
+  isDemoPlaying = false;
+  demoTokenIndex = -1;
+  updateDemoButton();
+  for (const pad of padBySwarId.values()) {
+    pad.classList.remove('is-pressed');
+  }
+  renderGuide();
+}
+
+function scheduleDemoStep() {
+  if (!isDemoPlaying) return;
+  const line = getCurrentLine();
+  if (!line) {
+    stopDemo();
+    return;
+  }
+
+  if (demoTokenIndex >= line.tokens.length) {
+    if (lineIndex + 1 < activeShabad.lines.length) {
+      demoTimer = window.setTimeout(() => {
+        demoTimer = null;
+        if (!isDemoPlaying) return;
+        lineIndex += 1;
+        demoTokenIndex = 0;
+        tokenIndex = Math.max(0, findNextSwarIndex(activeShabad.lines[lineIndex].tokens, 0));
+        scheduleDemoStep();
+      }, Math.round(620 / demoSpeed));
+    } else {
+      stopDemo();
+      lineIndex = 0;
+      tokenIndex = Math.max(0, findNextSwarIndex(activeShabad.lines[0].tokens, 0));
+      renderGuide();
+    }
+    return;
+  }
+
+  const tok = line.tokens[demoTokenIndex];
+  const stepMs = Math.round(BASE_DEMO_STEP_MS / demoSpeed);
+  renderGuide();
+
+  for (const pad of padBySwarId.values()) {
+    pad.classList.remove('is-pressed');
+  }
+
+  let delayMs = stepMs;
+  if (tok.kind === 'swar') {
+    audio.playNote(tok, { gain: 0.92 });
+    const pad = padBySwarId.get(tok.id);
+    if (pad) {
+      pad.classList.add('is-pressed');
+      if (demoPressTimer !== null) clearTimeout(demoPressTimer);
+      demoPressTimer = window.setTimeout(() => {
+        demoPressTimer = null;
+        pad.classList.remove('is-pressed');
+      }, Math.max(180, Math.round(stepMs * 0.72)));
+    }
+  } else {
+    delayMs = Math.round(stepMs * 0.85);
+  }
+
+  demoTokenIndex += 1;
+  demoTimer = window.setTimeout(() => {
+    demoTimer = null;
+    scheduleDemoStep();
+  }, delayMs);
+}
+
+async function toggleDemo() {
+  if (isDemoPlaying) {
+    stopDemo();
+    return;
+  }
+  clearAdvanceTimer();
+  await audio.unlock();
+  audio.preload(deckSwars);
+
+  if (isComplete) {
+    isComplete = false;
+    lineIndex = 0;
+  }
+  demoTokenIndex = 0;
+  isDemoPlaying = true;
+  updateDemoButton();
+  scheduleDemoStep();
+}
+
+async function toggleTanpura() {
+  const next = !audio.tanpuraEnabled;
+  const active = await audio.setTanpuraEnabled(next);
+  tanpuraBtn.classList.toggle('is-active', active);
+  tanpuraBtn.setAttribute('aria-pressed', String(active));
+}
+
+function handleCycleSur() {
+  stopDemo();
+  audio.cycleSur();
+  updateSurButton();
+  if (audio.ctx) {
+    audio.preload(deckSwars);
+  }
+}
 
 function clearAdvanceTimer() {
   if (advanceTimer !== null) {
@@ -44,7 +181,8 @@ function getTargetSwar() {
   if (isComplete) return null;
   const line = getCurrentLine();
   if (!line) return null;
-  const tok = line.tokens[tokenIndex];
+  const idx = isDemoPlaying ? demoTokenIndex : tokenIndex;
+  const tok = line.tokens[idx];
   return tok && tok.kind === 'swar' ? tok : null;
 }
 
@@ -174,17 +312,19 @@ function renderGuide() {
     return;
   }
 
+  const activeIdx = isDemoPlaying ? demoTokenIndex : tokenIndex;
   line.tokens.forEach((tok, idx) => {
     const pill = document.createElement('span');
     pill.className = 'swar-pill';
     if (tok.kind === 'hold') {
       pill.classList.add('is-hold');
       pill.textContent = '–';
+      if (isDemoPlaying && idx === activeIdx) pill.classList.add('is-target');
       pill.setAttribute('aria-hidden', 'true');
     } else {
       pill.textContent = tok.label;
-      if (idx < tokenIndex) pill.classList.add('is-done');
-      if (idx === tokenIndex) pill.classList.add('is-target');
+      if (idx < activeIdx) pill.classList.add('is-done');
+      if (idx === activeIdx) pill.classList.add('is-target');
     }
     swarStrip.appendChild(pill);
   });
@@ -228,6 +368,9 @@ function advanceWaitForMe() {
 }
 
 function handlePadPress(swar, pad, pointerId) {
+  if (isDemoPlaying) {
+    stopDemo();
+  }
   audio.unlock();
   audio.preload(deckSwars);
 
@@ -250,6 +393,7 @@ function handlePadPress(swar, pad, pointerId) {
 }
 
 function restartLine() {
+  stopDemo();
   clearAdvanceTimer();
   isComplete = false;
   const line = getCurrentLine();
@@ -258,6 +402,7 @@ function restartLine() {
 }
 
 function restartShabad() {
+  stopDemo();
   clearAdvanceTimer();
   isComplete = false;
   lineIndex = 0;
@@ -269,6 +414,7 @@ function restartShabad() {
 function selectShabad(id) {
   const found = shabads.find((s) => s.id === id);
   if (!found) return;
+  stopDemo();
   clearAdvanceTimer();
   activeShabad = found;
   isComplete = false;
@@ -290,12 +436,17 @@ function releasePointer(e) {
 }
 
 shabadSelect.addEventListener('change', (e) => selectShabad(e.target.value));
+demoBtn.addEventListener('click', toggleDemo);
+tanpuraBtn.addEventListener('click', toggleTanpura);
+surBtn.addEventListener('click', handleCycleSur);
 restartLineBtn.addEventListener('click', restartLine);
 restartShabadBtn.addEventListener('click', restartShabad);
 window.addEventListener('pointerup', releasePointer);
 window.addEventListener('pointercancel', releasePointer);
 
 populateShabadSelector();
+updateSurButton();
+updateDemoButton();
 tokenIndex = Math.max(0, findNextSwarIndex(activeShabad.lines[0].tokens, 0));
 renderDeck();
 renderGuide();

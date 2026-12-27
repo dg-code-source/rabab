@@ -1,3 +1,5 @@
+export const SUR_ORDER = ['low', 'medium', 'high'];
+
 export const SUR_PRESETS = {
   low: { id: 'low', label: 'Low', note: 'A#3', freq: 233.08 },
   medium: { id: 'medium', label: 'Medium', note: 'C#4', freq: 277.18 },
@@ -144,6 +146,8 @@ export class RababAudioEngine {
     this.bodyInput = null;
     this.cleanInput = null;
     this.masterGain = null;
+    this.tanpura = null;
+    this.tanpuraEnabled = false;
   }
 
   getSurPreset() {
@@ -240,6 +244,121 @@ export class RababAudioEngine {
     for (const swar of swars) {
       this._getBuffer(swar);
     }
+  }
+
+  cycleSur() {
+    const idx = SUR_ORDER.indexOf(this.sur);
+    const next = SUR_ORDER[(idx + 1) % SUR_ORDER.length];
+    return this.setSur(next);
+  }
+
+  setSur(surId) {
+    if (!SUR_PRESETS[surId]) return this.getSurPreset();
+    this.sur = surId;
+    this._retuneTanpura();
+    return this.getSurPreset();
+  }
+
+  _buildTanpura() {
+    const ctx = this.ctx;
+    if (!ctx || this.tanpura) return this.tanpura;
+
+    const saFreq = this.getSurPreset().freq;
+    const output = ctx.createGain();
+    output.gain.setValueAtTime(0.0001, ctx.currentTime);
+
+    const breatheGain = ctx.createGain();
+    breatheGain.gain.setValueAtTime(0.16, ctx.currentTime);
+
+    const droneFilter = ctx.createBiquadFilter();
+    droneFilter.type = 'lowpass';
+    droneFilter.frequency.setValueAtTime(520, ctx.currentTime);
+    droneFilter.Q.setValueAtTime(1.1, ctx.currentTime);
+
+    // Gentle low-volume Sa (lower), Pa (mandra), and Sa (madhya) harmonic hum.
+    const voiceSpecs = [
+      { mult: 0.5, type: 'sine', gain: 0.42 },
+      { mult: 0.5, type: 'triangle', gain: 0.08 },
+      { mult: 0.75, type: 'sine', gain: 0.28 },
+      { mult: 1.0, type: 'sine', gain: 0.24 },
+      { mult: 1.0, type: 'triangle', gain: 0.06 },
+      { mult: 1.5, type: 'sine', gain: 0.06 }
+    ];
+
+    const oscillators = [];
+    for (const spec of voiceSpecs) {
+      const osc = ctx.createOscillator();
+      osc.type = spec.type;
+      osc.frequency.setValueAtTime(saFreq * spec.mult, ctx.currentTime);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(spec.gain, ctx.currentTime);
+      osc.connect(g);
+      g.connect(droneFilter);
+      osc.start(ctx.currentTime);
+      oscillators.push({ osc, mult: spec.mult });
+    }
+
+    // Slow filter movement and subtle breathing amplitude keep the drone organic.
+    const filterLfo = ctx.createOscillator();
+    filterLfo.type = 'sine';
+    filterLfo.frequency.setValueAtTime(0.09, ctx.currentTime);
+    const filterLfoDepth = ctx.createGain();
+    filterLfoDepth.gain.setValueAtTime(135, ctx.currentTime);
+    filterLfo.connect(filterLfoDepth);
+    filterLfoDepth.connect(droneFilter.frequency);
+    filterLfo.start(ctx.currentTime);
+
+    const ampLfo = ctx.createOscillator();
+    ampLfo.type = 'sine';
+    ampLfo.frequency.setValueAtTime(0.06, ctx.currentTime);
+    const ampLfoDepth = ctx.createGain();
+    ampLfoDepth.gain.setValueAtTime(0.025, ctx.currentTime);
+    ampLfo.connect(ampLfoDepth);
+    ampLfoDepth.connect(breatheGain.gain);
+    ampLfo.start(ctx.currentTime);
+
+    droneFilter.connect(breatheGain);
+    breatheGain.connect(output);
+    output.connect(this.cleanInput);
+
+    this.tanpura = { output, breatheGain, droneFilter, oscillators, filterLfo, ampLfo };
+    return this.tanpura;
+  }
+
+  _retuneTanpura() {
+    if (!this.tanpura || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const saFreq = this.getSurPreset().freq;
+    for (const item of this.tanpura.oscillators) {
+      const target = Math.max(20, saFreq * item.mult);
+      item.osc.frequency.cancelScheduledValues(now);
+      item.osc.frequency.setValueAtTime(Math.max(20, item.osc.frequency.value), now);
+      item.osc.frequency.exponentialRampToValueAtTime(target, now + 0.2);
+    }
+  }
+
+  async setTanpuraEnabled(enabled) {
+    this.tanpuraEnabled = Boolean(enabled);
+    if (this.tanpuraEnabled) {
+      await this.unlock();
+      if (!this.ctx) return false;
+      const drone = this._buildTanpura();
+      const now = this.ctx.currentTime;
+      drone.output.gain.cancelScheduledValues(now);
+      drone.output.gain.setValueAtTime(Math.max(0.0001, drone.output.gain.value), now);
+      drone.output.gain.linearRampToValueAtTime(1.0, now + 0.45);
+      return true;
+    }
+
+    if (this.tanpura && this.ctx) {
+      const now = this.ctx.currentTime;
+      const g = this.tanpura.output.gain;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(Math.max(0.0001, g.value), now);
+      g.linearRampToValueAtTime(0.0001, now + 0.35);
+    }
+    return false;
   }
 
   playNote(swar, { gain = 1.0 } = {}) {
