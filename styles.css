@@ -4,12 +4,14 @@
   --surface-card: #fffaf0;
   --ink-dark: #2f1b0e;
   --ink-muted: #6c4c34;
-  --wood-light: #a96939;
-  --wood-mid: #824923;
-  --wood-dark: #572e14;
+  --wood-rim: #4b2711;
+  --wood-light: #b67641;
+  --wood-mid: #8b5028;
+  --wood-dark: #5c3015;
+  --wood-shadow: #3b1e0c;
   --saffron: #d9821f;
-  --saffron-glow: #f4be55;
-  --border-soft: rgba(92, 51, 23, 0.2);
+  --saffron-glow: #f5c059;
+  --border-soft: rgba(92, 51, 23, 0.22);
   --font-ui: "Noto Sans Devanagari", "Kohinoor Devanagari", "Nirmala UI", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
@@ -25,7 +27,7 @@ body {
   padding: 0;
   width: 100%;
   height: 100%;
-  background: radial-gradient(circle at 50% 0%, #fbf5e9 0%, var(--bg-parchment) 55%, var(--bg-parchment-deep) 100%);
+  background: radial-gradient(circle at 50% 0%, #fcf6ea 0%, var(--bg-parchment) 55%, var(--bg-parchment-deep) 100%);
   color: var(--ink-dark);
   font-family: var(--font-ui);
   overscroll-behavior: none;
@@ -48,11 +50,12 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px;
-  background: rgba(255, 250, 240, 0.85);
+  padding: 6px 12px;
+  background: rgba(255, 250, 240, 0.88);
   border: 1px solid var(--border-soft);
   border-radius: 14px;
   box-shadow: 0 2px 8px rgba(72, 38, 16, 0.08);
+  flex-shrink: 0;
 }
 
 .brand {
@@ -74,28 +77,112 @@ body {
   letter-spacing: 0.01em;
 }
 
+.sur-badge {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  background: rgba(217, 130, 31, 0.12);
+  border: 1px solid rgba(217, 130, 31, 0.25);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+
 .stage {
   flex: 1;
   min-height: 0;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
 }
 
-.deck-placeholder {
-  width: 100%;
-  height: 100%;
-  border-radius: 18px;
-  border: 1px dashed var(--border-soft);
-  background: rgba(255, 250, 240, 0.55);
+.deck-frame {
+  flex: 1;
+  min-height: 0;
+  border-radius: 20px;
+  padding: 10px;
+  background: linear-gradient(180deg, #4f2a13 0%, #3a1d0c 100%);
+  border: 1px solid rgba(255, 232, 196, 0.22);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.45), 0 8px 20px rgba(59, 30, 12, 0.2);
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
 }
 
-.placeholder-text {
-  margin: 0;
-  font-size: 1.1rem;
-  color: var(--ink-muted);
+.pad-deck {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 8px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.swar-pad {
+  flex: 1 1 0;
+  min-width: 0;
+  border: 1px solid rgba(255, 224, 178, 0.28);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(255, 238, 210, 0.18) 0%, transparent 18%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(47, 22, 8, 0.08) 0px,
+      rgba(47, 22, 8, 0.08) 2px,
+      transparent 2px,
+      transparent 9px
+    ),
+    linear-gradient(180deg, var(--wood-light) 0%, var(--wood-mid) 52%, var(--wood-dark) 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 235, 200, 0.35),
+    inset 0 -3px 6px rgba(34, 16, 6, 0.45),
+    0 5px 0 var(--wood-shadow),
+    0 8px 14px rgba(0, 0, 0, 0.32);
+  color: #fff5e3;
+  font-family: var(--font-ui);
+  font-weight: 700;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 12px 4px 20px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 65ms ease, box-shadow 65ms ease, filter 120ms ease;
+}
+
+.swar-pad .pad-label {
+  font-size: clamp(1.35rem, 3.8vw, 2.3rem);
+  line-height: 1.3;
+  text-shadow: 0 2px 3px rgba(32, 14, 5, 0.7);
+  pointer-events: none;
+}
+
+.swar-pad.is-pressed {
+  transform: translateY(4px);
+  box-shadow:
+    inset 0 2px 6px rgba(34, 16, 6, 0.55),
+    0 1px 0 var(--wood-shadow),
+    0 2px 5px rgba(0, 0, 0, 0.35);
+  background:
+    linear-gradient(180deg, rgba(255, 224, 140, 0.34) 0%, transparent 40%),
+    linear-gradient(180deg, #c98643 0%, #9b5d2b 58%, #6d3a18 100%);
+  border-color: var(--saffron-glow);
+}
+
+@media (orientation: portrait) {
+  .pad-deck {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .swar-pad {
+    justify-content: center;
+    padding: 10px 4px;
+  }
 }
