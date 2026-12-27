@@ -16,6 +16,7 @@ const padDeck = document.getElementById('padDeck');
 
 const activePointers = new Map();
 const padBySwarId = new Map();
+let padHitAreas = [];
 
 let shabads = [...PRELOADED_SHABADS];
 let activeShabad = shabads.find((s) => s.id === DEFAULT_SHABAD_ID) || shabads[0];
@@ -235,6 +236,36 @@ function populateShabadSelector() {
   }
 }
 
+function refreshPadHitAreas() {
+  padHitAreas = [];
+  for (const swar of deckSwars) {
+    const pad = padBySwarId.get(swar.id);
+    if (!pad) continue;
+    padHitAreas.push({ swar, pad, rect: pad.getBoundingClientRect() });
+  }
+}
+
+function findPadAtPoint(clientX, clientY) {
+  for (const area of padHitAreas) {
+    const r = area.rect;
+    if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+      return area;
+    }
+  }
+  const el = document.elementFromPoint(clientX, clientY);
+  const pad = el ? el.closest('.swar-pad') : null;
+  if (!pad) return null;
+  const swar = deckSwars.find((s) => s.id === pad.dataset.swarId);
+  return swar ? { swar, pad } : null;
+}
+
+function isPadStillHeld(pad, excludePointerId = null) {
+  for (const [id, entry] of activePointers.entries()) {
+    if (id !== excludePointerId && entry.pad === pad) return true;
+  }
+  return false;
+}
+
 function renderDeck() {
   deckSwars = buildDeckSwars(activeShabad);
   padDeck.innerHTML = '';
@@ -270,6 +301,7 @@ function renderDeck() {
     padBySwarId.set(swar.id, pad);
   }
   updateTargetHighlight();
+  window.requestAnimationFrame(refreshPadHitAreas);
 }
 
 function updateTargetHighlight() {
@@ -373,23 +405,54 @@ function handlePadPress(swar, pad, pointerId) {
   }
   audio.unlock();
   audio.preload(deckSwars);
+  refreshPadHitAreas();
 
   const target = getTargetSwar();
   const isWaitingForAdvance = advanceTimer !== null;
+  let voice = null;
 
   if (isComplete || isWaitingForAdvance || !target) {
-    audio.playNote(swar, { gain: 0.9 });
+    voice = audio.playNote(swar, { gain: 0.9 });
   } else if (swar.id === target.id) {
-    audio.playNote(swar, { gain: 1.0 });
+    voice = audio.playNote(swar, { gain: 1.0 });
     advanceWaitForMe();
   } else {
     // Gentle soft feedback so the beginner hears the pitch difference without harsh buzzers.
-    audio.playNote(swar, { gain: 0.42 });
+    voice = audio.playNote(swar, { gain: 0.42 });
     triggerWrongFeedback(pad);
   }
 
   pad.classList.add('is-pressed');
-  activePointers.set(pointerId, pad);
+  activePointers.set(pointerId, { pad, swar, voice });
+}
+
+function handlePadMove(e) {
+  const entry = activePointers.get(e.pointerId);
+  if (!entry) return;
+  e.preventDefault();
+
+  const hit = findPadAtPoint(e.clientX, e.clientY);
+  if (!hit || hit.swar.id === entry.swar.id) return;
+
+  if (!isPadStillHeld(entry.pad, e.pointerId)) {
+    entry.pad.classList.remove('is-pressed');
+  }
+  hit.pad.classList.add('is-pressed');
+
+  // Glide smoothly up to 3 semitones from anchor; re-pluck gently beyond that range.
+  const glided = audio.glideVoice(entry.voice, hit.swar);
+  if (!glided) {
+    if (entry.voice) entry.voice.stop(0.035);
+    entry.voice = audio.playNote(hit.swar, { gain: 0.85 });
+  }
+
+  entry.pad = hit.pad;
+  entry.swar = hit.swar;
+
+  const target = getTargetSwar();
+  if (!isComplete && advanceTimer === null && target && hit.swar.id === target.id) {
+    advanceWaitForMe();
+  }
 }
 
 function restartLine() {
@@ -428,10 +491,11 @@ function selectShabad(id) {
 }
 
 function releasePointer(e) {
-  const pad = activePointers.get(e.pointerId);
-  if (pad) {
-    pad.classList.remove('is-pressed');
-    activePointers.delete(e.pointerId);
+  const entry = activePointers.get(e.pointerId);
+  if (!entry) return;
+  activePointers.delete(e.pointerId);
+  if (!isPadStillHeld(entry.pad)) {
+    entry.pad.classList.remove('is-pressed');
   }
 }
 
@@ -441,8 +505,11 @@ tanpuraBtn.addEventListener('click', toggleTanpura);
 surBtn.addEventListener('click', handleCycleSur);
 restartLineBtn.addEventListener('click', restartLine);
 restartShabadBtn.addEventListener('click', restartShabad);
+padDeck.addEventListener('pointermove', handlePadMove);
 window.addEventListener('pointerup', releasePointer);
 window.addEventListener('pointercancel', releasePointer);
+window.addEventListener('resize', refreshPadHitAreas);
+window.addEventListener('orientationchange', () => window.setTimeout(refreshPadHitAreas, 120));
 
 populateShabadSelector();
 updateSurButton();

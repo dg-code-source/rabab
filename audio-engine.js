@@ -372,16 +372,66 @@ export class RababAudioEngine {
     if (!buffer) return null;
 
     const now = ctx.currentTime;
+    const baseRate = 1.0;
     const source = ctx.createBufferSource();
     source.buffer = buffer;
+    source.playbackRate.setValueAtTime(baseRate, now);
 
     const noteGain = ctx.createGain();
     noteGain.gain.setValueAtTime(Math.max(0.01, gain), now);
 
     source.connect(noteGain);
     noteGain.connect(this.bodyInput);
-    source.start(now);
 
-    return { source, gainNode: noteGain, swar };
+    const voice = {
+      source,
+      gainNode: noteGain,
+      anchorSwar: swar,
+      currentSwar: swar,
+      baseRate,
+      active: true,
+      stop: (fadeSec = 0.04) => {
+        if (!voice.active || !this.ctx) return;
+        voice.active = false;
+        const t = this.ctx.currentTime;
+        noteGain.gain.cancelScheduledValues(t);
+        noteGain.gain.setValueAtTime(Math.max(0.0001, noteGain.gain.value), t);
+        noteGain.gain.linearRampToValueAtTime(0.0001, t + fadeSec);
+        try {
+          source.stop(t + fadeSec + 0.01);
+        } catch {
+          // Node may already have stopped.
+        }
+      }
+    };
+
+    source.onended = () => {
+      voice.active = false;
+    };
+
+    source.start(now);
+    return voice;
+  }
+
+  /**
+   * Smoothly glides an active voice to a neighboring swar (up to 3 semitones
+   * from its anchor pitch). Returns false when a fresh pluck is preferable.
+   */
+  glideVoice(voice, targetSwar, { glideSec = 0.055 } = {}) {
+    if (!voice || !voice.active || !this.ctx) return false;
+    const semitoneDist = Math.abs(targetSwar.semitone - voice.anchorSwar.semitone);
+    if (semitoneDist > 3) return false;
+
+    const ratioScale = targetSwar.ratio / voice.anchorSwar.ratio;
+    const targetRate = Math.max(0.25, Math.min(4.0, voice.baseRate * ratioScale));
+    const param = voice.source.playbackRate;
+    const now = this.ctx.currentTime;
+    const currentRate = Math.max(0.25, param.value || voice.baseRate);
+
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(currentRate, now);
+    param.exponentialRampToValueAtTime(targetRate, now + glideSec);
+    voice.currentSwar = targetSwar;
+    return true;
   }
 }
