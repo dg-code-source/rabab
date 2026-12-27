@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compare rabab sounds</title>
+  <style>
+    body { margin: 0 auto; max-width: 34rem; padding: 1.25rem; background: #f6efe2; color: #3a2416; font: 1rem/1.5 system-ui, "Noto Sans Devanagari", sans-serif; }
+    h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+    h2 { font-size: 1.05rem; margin: 0; }
+    p { margin: .1rem 0 .6rem; }
+    section { padding: 1rem 0; border-top: 1px solid #cdb994; }
+    audio { width: 100%; }
+    a { color: #8a4708; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Compare rabab sounds</h1>
+    <p>Each clip plays <span lang="hi">सा रे ग म प</span>. The blends are rabab-like, not recordings of a real rabab.</p>
+    <section>
+      <h2>1. Current app sound</h2>
+      <p>What the app uses today</p>
+      <audio controls preload="none" src="./audition/current-v1.ogg" aria-label="1. Current app sound"></audio>
+    </section>
+    <section>
+      <h2>2. Warm blend</h2>
+      <p>Mostly guitar string, light skin attack</p>
+      <audio controls preload="none" src="./audition/blend-warm-v1.ogg" aria-label="2. Warm blend"></audio>
+    </section>
+    <section>
+      <h2>3. Skin blend</h2>
+      <p>Stronger banjo skin, shorter and drier</p>
+      <audio controls preload="none" src="./audition/blend-skin-v1.ogg" aria-label="3. Skin blend"></audio>
+    </section>
+    <section>
+      <h2>4. Guitar only</h2>
+      <p>Source recording, retuned</p>
+      <audio controls preload="none" src="./audition/guitar-v1.ogg" aria-label="4. Guitar only"></audio>
+    </section>
+    <section>
+      <h2>5. Banjo only</h2>
+      <p>Source recording, retuned</p>
+      <audio controls preload="none" src="./audition/banjo-v1.ogg" aria-label="5. Banjo only"></audio>
+    </section>
+  </main>
+  <p><a href="../">Back to the app</a></p>
+  <script>
+    const players = [...document.querySelectorAll('audio')];
+    for (const p of players) {
+      p.addEventListener('play', () => players.forEach((o) => o !== p && o.pause()));
+    }
+  </script>
+</body>
+</html>
