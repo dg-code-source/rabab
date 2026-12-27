@@ -20,6 +20,19 @@ const loadPasteBtn = document.getElementById('loadPasteBtn');
 const pasteTitleInput = document.getElementById('pasteTitleInput');
 const pasteTextarea = document.getElementById('pasteTextarea');
 const pasteError = document.getElementById('pasteError');
+const settingsBtn = document.getElementById('settingsBtn');
+const settingsBackdrop = document.getElementById('settingsBackdrop');
+const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+const demoSpeedSlider = document.getElementById('demoSpeedSlider');
+const demoSpeedLabel = document.getElementById('demoSpeedLabel');
+const resetAudioBtn = document.getElementById('resetAudioBtn');
+const audioStatusHint = document.getElementById('audioStatusHint');
+const customWavInput = document.getElementById('customWavInput');
+const customWavStatus = document.getElementById('customWavStatus');
+const customWavError = document.getElementById('customWavError');
+const pitchMatchSlider = document.getElementById('pitchMatchSlider');
+const pitchMatchLabel = document.getElementById('pitchMatchLabel');
+const revertRababBtn = document.getElementById('revertRababBtn');
 const lineMeta = document.getElementById('lineMeta');
 const lyricText = document.getElementById('lyricText');
 const swarStrip = document.getElementById('swarStrip');
@@ -559,6 +572,61 @@ function handleLoadPaste() {
   }
 }
 
+function openSettings() {
+  stopDemo();
+  settingsBackdrop.hidden = false;
+}
+
+function closeSettings() {
+  settingsBackdrop.hidden = true;
+}
+
+function updateDemoSpeedLabel() {
+  if (demoSpeed < 0.85) demoSpeedLabel.textContent = 'Slow';
+  else if (demoSpeed > 1.2) demoSpeedLabel.textContent = 'Brisk';
+  else demoSpeedLabel.textContent = 'Calm';
+}
+
+function updatePitchMatchLabel() {
+  const val = audio.customFineTuneSemitones;
+  const sign = val > 0 ? '+' : '';
+  pitchMatchLabel.textContent = `${sign}${val.toFixed(2)} st`;
+}
+
+async function handleResetAudio() {
+  stopDemo();
+  audioStatusHint.textContent = 'Resetting audio…';
+  await audio.resetAudio(deckSwars);
+  audioStatusHint.textContent = 'Audio reset and ready.';
+}
+
+async function handleCustomWavSelected(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  customWavError.hidden = true;
+  customWavStatus.textContent = 'Loading audio file…';
+  const result = await audio.loadCustomWav(file);
+  if (!result.ok) {
+    customWavError.textContent = result.error;
+    customWavError.hidden = false;
+    customWavStatus.textContent = audio.customBuffer
+      ? `Custom: ${audio.customFileName}`
+      : 'Using built-in woody rabab sound.';
+    return;
+  }
+  customWavStatus.textContent = `Custom: ${result.name}`;
+  revertRababBtn.hidden = false;
+}
+
+function handleRevertRabab() {
+  audio.clearCustomWav();
+  customWavInput.value = '';
+  customWavError.hidden = true;
+  customWavStatus.textContent = 'Using built-in woody rabab sound.';
+  revertRababBtn.hidden = true;
+  if (audio.ctx) audio.preload(deckSwars);
+}
+
 shabadSelect.addEventListener('change', (e) => selectShabad(e.target.value));
 demoBtn.addEventListener('click', toggleDemo);
 tanpuraBtn.addEventListener('click', toggleTanpura);
@@ -570,8 +638,31 @@ loadPasteBtn.addEventListener('click', handleLoadPaste);
 pasteModal.addEventListener('click', (e) => {
   if (e.target === pasteModal) closePasteModal();
 });
+settingsBtn.addEventListener('click', openSettings);
+closeSettingsBtn.addEventListener('click', closeSettings);
+settingsBackdrop.addEventListener('click', (e) => {
+  if (e.target === settingsBackdrop) closeSettings();
+});
+demoSpeedSlider.addEventListener('input', (e) => {
+  demoSpeed = Number(e.target.value) || 1.0;
+  updateDemoSpeedLabel();
+});
+resetAudioBtn.addEventListener('click', handleResetAudio);
+customWavInput.addEventListener('change', handleCustomWavSelected);
+pitchMatchSlider.addEventListener('input', (e) => {
+  audio.setCustomFineTune(e.target.value);
+  updatePitchMatchLabel();
+});
+revertRababBtn.addEventListener('click', handleRevertRabab);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    audio.resumeIfNeeded();
+  }
+});
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !pasteModal.hidden) closePasteModal();
+  if (e.key !== 'Escape') return;
+  if (!pasteModal.hidden) closePasteModal();
+  if (!settingsBackdrop.hidden) closeSettings();
 });
 restartLineBtn.addEventListener('click', restartLine);
 restartShabadBtn.addEventListener('click', restartShabad);
@@ -584,6 +675,8 @@ window.addEventListener('orientationchange', () => window.setTimeout(refreshPadH
 populateShabadSelector();
 updateSurButton();
 updateDemoButton();
+updateDemoSpeedLabel();
+updatePitchMatchLabel();
 tokenIndex = Math.max(0, findNextSwarIndex(activeShabad.lines[0].tokens, 0));
 renderDeck();
 renderGuide();

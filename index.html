@@ -24,6 +24,12 @@
         <button type="button" id="tanpuraBtn" class="pill-btn" aria-pressed="false">तानपूरा</button>
         <button type="button" id="surBtn" class="pill-btn sur-btn" aria-label="Cycle pitch preset">Medium · C#4</button>
         <button type="button" id="pasteBtn" class="pill-btn">Paste / Edit</button>
+        <button type="button" id="settingsBtn" class="icon-btn" title="Settings" aria-label="Open settings">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
       </div>
     </header>
 
@@ -90,6 +96,48 @@
         <button type="button" id="loadPasteBtn" class="pill-btn is-active">Load Shabad</button>
       </div>
     </div>
+  </div>
+
+  <div class="drawer-backdrop" id="settingsBackdrop" hidden>
+    <aside class="settings-drawer" id="settingsDrawer" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-header">
+        <h2 id="settingsTitle" class="modal-title">Settings</h2>
+        <button type="button" id="closeSettingsBtn" class="icon-btn" aria-label="Close settings">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-row">
+          <label class="field-label" for="demoSpeedSlider">Demo Speed</label>
+          <span class="setting-value" id="demoSpeedLabel">Calm</span>
+        </div>
+        <input type="range" id="demoSpeedSlider" class="range-input" min="0.6" max="1.5" step="0.05" value="1.0">
+        <div class="range-hints"><span>Slower</span><span>Normal</span><span>Faster</span></div>
+      </div>
+
+      <div class="setting-group">
+        <span class="field-label">Audio Recovery</span>
+        <button type="button" id="resetAudioBtn" class="pill-btn full-width-btn">Reset Audio</button>
+        <p class="setting-hint" id="audioStatusHint">If Android audio pauses after sleep, tap Reset Audio.</p>
+      </div>
+
+      <div class="setting-group">
+        <label class="field-label" for="customWavInput">Custom .wav Sound (Optional)</label>
+        <input type="file" id="customWavInput" class="file-input" accept="audio/wav,audio/*">
+        <p class="setting-hint" id="customWavStatus">Using built-in woody rabab sound.</p>
+
+        <div class="setting-row">
+          <label class="field-label" for="pitchMatchSlider">Pitch Match</label>
+          <span class="setting-value" id="pitchMatchLabel">0.00 st</span>
+        </div>
+        <input type="range" id="pitchMatchSlider" class="range-input" min="-12" max="12" step="0.05" value="0">
+        <p class="form-error" id="customWavError" role="alert" hidden></p>
+        <button type="button" id="revertRababBtn" class="pill-btn full-width-btn" hidden>Use Built-In Rabab</button>
+      </div>
+    </aside>
   </div>
 
   <script type="module" src="./app.js"></script>

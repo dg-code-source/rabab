@@ -148,6 +148,9 @@ export class RababAudioEngine {
     this.masterGain = null;
     this.tanpura = null;
     this.tanpuraEnabled = false;
+    this.customBuffer = null;
+    this.customFileName = '';
+    this.customFineTuneSemitones = 0;
   }
 
   getSurPreset() {
@@ -221,6 +224,78 @@ export class RababAudioEngine {
       }
     }
     return ctx.state === 'running';
+  }
+
+  async resumeIfNeeded() {
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+      try {
+        await this.ctx.resume();
+      } catch {
+        // Android may require the next touch gesture if blocked.
+      }
+    }
+  }
+
+  async loadCustomWav(file) {
+    if (!file) return { ok: false, error: 'No file selected.' };
+    await this.unlock();
+    const ctx = this.ensureContext();
+    if (!ctx) return { ok: false, error: 'Web Audio is unavailable on this browser.' };
+
+    try {
+      const arrayBuf = await file.arrayBuffer();
+      const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+      if (!decoded || decoded.duration <= 0) {
+        return { ok: false, error: 'Could not read audio samples from that file.' };
+      }
+      this.customBuffer = decoded;
+      this.customFileName = file.name || 'Custom sample';
+      return { ok: true, name: this.customFileName, duration: decoded.duration };
+    } catch {
+      return { ok: false, error: 'Could not decode that audio file. Please try a standard .wav file.' };
+    }
+  }
+
+  setCustomFineTune(semitones) {
+    const val = Number(semitones);
+    if (!Number.isFinite(val)) return this.customFineTuneSemitones;
+    this.customFineTuneSemitones = Math.max(-12, Math.min(12, val));
+    return this.customFineTuneSemitones;
+  }
+
+  clearCustomWav() {
+    this.customBuffer = null;
+    this.customFileName = '';
+  }
+
+  async resetAudio(swarsToPreload = []) {
+    const wasTanpuraOn = this.tanpuraEnabled;
+    const oldCtx = this.ctx;
+
+    this.tanpura = null;
+    this.bodyInput = null;
+    this.cleanInput = null;
+    this.masterGain = null;
+    this.buffers.clear();
+    this.ctx = null;
+
+    if (oldCtx) {
+      try {
+        await oldCtx.close();
+      } catch {
+        // Ignore close errors on stalled contexts.
+      }
+    }
+
+    const unlocked = await this.unlock();
+    if (swarsToPreload.length > 0 && !this.customBuffer) {
+      this.preload(swarsToPreload);
+    }
+    if (wasTanpuraOn) {
+      await this.setTanpuraEnabled(true);
+    }
+    return unlocked;
   }
 
   _getBuffer(swar) {
@@ -368,11 +443,14 @@ export class RababAudioEngine {
       ctx.resume().catch(() => {});
     }
 
-    const buffer = this._getBuffer(swar);
+    const useCustom = Boolean(this.customBuffer);
+    const buffer = useCustom ? this.customBuffer : this._getBuffer(swar);
     if (!buffer) return null;
 
     const now = ctx.currentTime;
-    const baseRate = 1.0;
+    const baseRate = useCustom
+      ? Math.max(0.25, Math.min(4.0, swar.ratio * Math.pow(2, this.customFineTuneSemitones / 12)))
+      : 1.0;
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.setValueAtTime(baseRate, now);
@@ -381,7 +459,7 @@ export class RababAudioEngine {
     noteGain.gain.setValueAtTime(Math.max(0.01, gain), now);
 
     source.connect(noteGain);
-    noteGain.connect(this.bodyInput);
+    noteGain.connect(useCustom ? this.cleanInput : this.bodyInput);
 
     const voice = {
       source,
