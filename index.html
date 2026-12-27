@@ -22,7 +22,29 @@
       <span class="sur-badge" id="surStatus">Medium · C#4</span>
     </header>
 
-    <section class="shabad-meta" aria-live="polite">
+    <section class="guide-bar" aria-label="Shabad lyric and swar guide">
+      <div class="guide-top">
+        <div class="lyric-group">
+          <span class="line-meta" id="lineMeta"></span>
+          <p class="lyric-text" id="lyricText"></p>
+        </div>
+        <div class="guide-actions">
+          <button type="button" id="restartLineBtn" class="icon-btn" title="Restart line" aria-label="Restart line">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+              <path d="M3 3v5h5"/>
+            </svg>
+          </button>
+          <button type="button" id="restartShabadBtn" class="icon-btn" title="Restart shabad" aria-label="Restart shabad">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 5v14"/>
+              <path d="M19 6l-9 6 9 6V6z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="swar-strip" id="swarStrip" aria-live="polite"></div>
       <p class="shabad-subtitle" id="shabadSubtitle"></p>
     </section>
 
