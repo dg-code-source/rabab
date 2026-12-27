@@ -1,11 +1,25 @@
 import { RababAudioEngine } from './audio-engine.js';
-import { PRELOADED_SHABADS, DEFAULT_SHABAD_ID, buildDeckSwars } from './shabads.js';
+import {
+  PRELOADED_SHABADS,
+  DEFAULT_SHABAD_ID,
+  buildDeckSwars,
+  parseShabadText,
+  serializeShabadToText
+} from './shabads.js';
 
 const audio = new RababAudioEngine();
 const shabadSelect = document.getElementById('shabadSelect');
 const demoBtn = document.getElementById('demoBtn');
 const tanpuraBtn = document.getElementById('tanpuraBtn');
 const surBtn = document.getElementById('surBtn');
+const pasteBtn = document.getElementById('pasteBtn');
+const pasteModal = document.getElementById('pasteModal');
+const closePasteBtn = document.getElementById('closePasteBtn');
+const cancelPasteBtn = document.getElementById('cancelPasteBtn');
+const loadPasteBtn = document.getElementById('loadPasteBtn');
+const pasteTitleInput = document.getElementById('pasteTitleInput');
+const pasteTextarea = document.getElementById('pasteTextarea');
+const pasteError = document.getElementById('pasteError');
 const lineMeta = document.getElementById('lineMeta');
 const lyricText = document.getElementById('lyricText');
 const swarStrip = document.getElementById('swarStrip');
@@ -499,10 +513,66 @@ function releasePointer(e) {
   }
 }
 
+function openPasteModal() {
+  stopDemo();
+  pasteTitleInput.value = activeShabad.title;
+  pasteTextarea.value = serializeShabadToText(activeShabad);
+  pasteError.hidden = true;
+  pasteError.textContent = '';
+  pasteModal.hidden = false;
+  window.setTimeout(() => pasteTextarea.focus(), 40);
+}
+
+function closePasteModal() {
+  pasteModal.hidden = true;
+}
+
+function handleLoadPaste() {
+  const result = parseShabadText(pasteTextarea.value, pasteTitleInput.value);
+  if (!result.ok) {
+    pasteError.textContent = result.error;
+    pasteError.hidden = false;
+    return;
+  }
+
+  // Session-only custom shabad list (replace previous entry with same title if re-edited).
+  const newShabad = result.shabad;
+  if (activeShabad.isCustom && newShabad.title === activeShabad.title) {
+    const idx = shabads.findIndex((s) => s.id === activeShabad.id);
+    if (idx !== -1) shabads[idx] = newShabad;
+    else shabads.push(newShabad);
+  } else {
+    shabads.push(newShabad);
+  }
+
+  closePasteModal();
+  activeShabad = newShabad;
+  populateShabadSelector();
+  clearAdvanceTimer();
+  isComplete = false;
+  lineIndex = 0;
+  tokenIndex = Math.max(0, findNextSwarIndex(activeShabad.lines[0].tokens, 0));
+  renderDeck();
+  renderGuide();
+  if (audio.ctx) {
+    audio.preload(deckSwars);
+  }
+}
+
 shabadSelect.addEventListener('change', (e) => selectShabad(e.target.value));
 demoBtn.addEventListener('click', toggleDemo);
 tanpuraBtn.addEventListener('click', toggleTanpura);
 surBtn.addEventListener('click', handleCycleSur);
+pasteBtn.addEventListener('click', openPasteModal);
+closePasteBtn.addEventListener('click', closePasteModal);
+cancelPasteBtn.addEventListener('click', closePasteModal);
+loadPasteBtn.addEventListener('click', handleLoadPaste);
+pasteModal.addEventListener('click', (e) => {
+  if (e.target === pasteModal) closePasteModal();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !pasteModal.hidden) closePasteModal();
+});
 restartLineBtn.addEventListener('click', restartLine);
 restartShabadBtn.addEventListener('click', restartShabad);
 padDeck.addEventListener('pointermove', handlePadMove);

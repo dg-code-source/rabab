@@ -23,6 +23,7 @@
         <button type="button" id="demoBtn" class="pill-btn" aria-pressed="false">▶ Demo</button>
         <button type="button" id="tanpuraBtn" class="pill-btn" aria-pressed="false">तानपूरा</button>
         <button type="button" id="surBtn" class="pill-btn sur-btn" aria-label="Cycle pitch preset">Medium · C#4</button>
+        <button type="button" id="pasteBtn" class="pill-btn">Paste / Edit</button>
       </div>
     </header>
 
@@ -57,6 +58,38 @@
         <div class="pad-deck" id="padDeck" role="group" aria-label="Swar touch pads"></div>
       </section>
     </main>
+  </div>
+
+  <div class="modal-backdrop" id="pasteModal" role="dialog" aria-modal="true" aria-labelledby="pasteModalTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="pasteModalTitle" class="modal-title">Paste / Edit Shabad</h2>
+        <button type="button" id="closePasteBtn" class="icon-btn" aria-label="Close Paste / Edit">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18"/>
+          </svg>
+        </button>
+      </div>
+
+      <label class="field-label" for="pasteTitleInput">Shabad Title (optional)</label>
+      <input type="text" id="pasteTitleInput" class="text-input" placeholder="मेरा शब्द / My Shabad">
+
+      <div class="format-example" aria-label="Format example">
+        <div><strong>उदाहरण (Example):</strong></div>
+        <div>मैं बंजारन राम की</div>
+        <div>सा सा रे ग म - प - म ग रे सा &nbsp;<em>(या: S S R G M - P - M G R S)</em></div>
+      </div>
+
+      <label class="sr-only" for="pasteTextarea">Shabad lines and swars</label>
+      <textarea id="pasteTextarea" class="paste-textarea" spellcheck="false" placeholder="Lyrics line (optional)&#10;सा रे ग म प - ध नि सां"></textarea>
+
+      <p class="form-error" id="pasteError" role="alert" hidden></p>
+
+      <div class="modal-footer">
+        <button type="button" id="cancelPasteBtn" class="pill-btn">Cancel</button>
+        <button type="button" id="loadPasteBtn" class="pill-btn is-active">Load Shabad</button>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="./app.js"></script>
