@@ -5,7 +5,7 @@ A lightweight, dependency-free Progressive Web App (plain HTML, CSS, vanilla ES 
 - **Target Host:** GitHub Pages (`https://dg-code-source.github.io/rabab/`)
 - **Primary Device:** Android Chrome (Landscape-first, installed via "Add to Home Screen", offline-capable)
 - **Repository Root Layout:** Flat, static, relative-path (`./`) assets with `.nojekyll`
-- **Execution Strategy:** Incremental vertical slices — each increment leaves the app runnable, verified by an explicit exit gate, and checkpointed in git before the next begins
+- **Execution Strategy:** Incremental vertical slices — after each phase passes its exit gate, commit and push upstream to `origin/main` before starting the next phase
 
 ---
 
@@ -201,7 +201,7 @@ Using Just Intonation ratios ensures beatless consonance against the Sa–Pa tan
 
 ## 7. Incremental Execution Plan
 
-Execute strictly one increment at a time. **Rule:** do not start increment `N+1` until increment `N` runs cleanly, passes its exit gate, and is committed as a reversible checkpoint.
+Execute strictly one increment (phase) at a time. **Rule:** do not start increment `N+1` until increment `N` runs cleanly, passes its exit gate, and is committed and pushed upstream to `origin/main` (`git commit` + `git push origin main`).
 
 ```mermaid
 flowchart LR
@@ -236,7 +236,7 @@ flowchart LR
 - **Exit Gate:**
   - `manifest.json` parses as valid JSON; zero external URLs or leading `/` paths.
   - `python3 -m http.server 8000` serves both `/` and `/rabab/` with HTTP 200 and zero console/404 errors.
-- **Commit Checkpoint:** `Scaffold static PWA shell and GitHub Pages assets`
+- **Commit & Push Checkpoint:** `Scaffold static PWA shell and GitHub Pages assets` → push upstream to `origin/main`
 
 ### Increment 1 — First Playable Woody Pluck (Core Audio Proof)
 - **Goal:** Validate the rabab sound quality, tuning accuracy, and touch latency early on a real Android phone before investing in higher-level UI.
@@ -250,7 +250,7 @@ flowchart LR
   - Node check verifies JS syntax and pitch/delay math for `सा`–`सां`.
   - Browser/Android tap produces an immediate, warm, dry woody pluck with no metallic buzz, no click/pop, accurate `सां` octave tuning, and no scroll/zoom.
   - **Pause for quick ear-check:** adjust damping, pluck brightness, or body EQ now while `audio-engine.js` is tiny.
-- **Commit Checkpoint:** `Add Karplus-Strong rabab audio engine and basic playable pads`
+- **Commit & Push Checkpoint:** `Add Karplus-Strong rabab audio engine and basic playable pads` → push upstream to `origin/main`
 
 ### Increment 2 — Pre-Loaded Shabads & Dynamic Pad Deck
 - **Goal:** Load the full starter repertoire and deliver the responsive landscape-first / portrait-safe carved-wood deck.
@@ -265,7 +265,7 @@ flowchart LR
   - Node check validates every pre-loaded piece's tokens, semitones, and JI ratios, plus dynamic deck outputs.
   - Landscape and portrait views fit all pads with zero clipping, zero scrolling, and readable combining marks on mobile viewport sizes.
   - Switching shabads updates the deck and plays accurate notes on every pad.
-- **Commit Checkpoint:** `Add pre-loaded shabads and dynamic responsive pad deck`
+- **Commit & Push Checkpoint:** `Add pre-loaded shabads and dynamic responsive pad deck` → push upstream to `origin/main`
 
 ### Increment 3 — Guided "Wait for Me" Practice Mode
 - **Goal:** Complete the core beginner learn-by-tapping loop.
@@ -281,7 +281,7 @@ flowchart LR
   - Play through *मैं बंजारन राम की* lines 1–6 start-to-finish purely by following highlighted pads.
   - Confirm wrong taps never advance, never buzz harshly, and always sound noticeably softer.
   - Confirm Restart Line and Restart Shabad reset state and glow immediately.
-- **Commit Checkpoint:** `Implement Wait-for-Me guided practice mode`
+- **Commit & Push Checkpoint:** `Implement Wait-for-Me guided practice mode` → push upstream to `origin/main`
 
 ### Increment 4 — Demo Playback, Tanpura Drone & Pitch / Sur Selector
 - **Goal:** Finish all minimalist main-screen controls so the user can listen first, sing along, and match their vocal range.
@@ -295,7 +295,7 @@ flowchart LR
   - Node check verifies `Low`/`Medium`/`High` frequencies and ratios.
   - Demo plays all 3 pre-loaded pieces in sync with visible holds.
   - Tanpura feels soothing with zero clicks on toggle; cycling Pitch/Sur smoothly retunes drone and plucks together.
-- **Commit Checkpoint:** `Add demo playback, tanpura drone, and pitch presets`
+- **Commit & Push Checkpoint:** `Add demo playback, tanpura drone, and pitch presets` → push upstream to `origin/main`
 
 ### Increment 5 — Effortless Meend (Pitch Glide)
 - **Goal:** Enable expressive rabab-like slides between neighboring pads without any extra UI controls.
@@ -309,7 +309,7 @@ flowchart LR
   - Tap produces crisp normal pluck.
   - Dragging smoothly across adjacent pads glides pitch continuously on Android Chrome without page scroll, zoom, pull-to-refresh, or stuck notes.
   - Dragging > 3 semitones transitions cleanly to a fresh pluck without cartoonish stretching.
-- **Commit Checkpoint:** `Add pointer-tracked meend pitch glide`
+- **Commit & Push Checkpoint:** `Add pointer-tracked meend pitch glide` → push upstream to `origin/main`
 
 ### Increment 6 — Forgiving Paste / Edit Shabad Overlay
 - **Goal:** Let beginners paste or edit custom shabad lines in real-world Devanagari or English formats.
@@ -323,7 +323,7 @@ flowchart LR
 - **Exit Gate:**
   - Automated Node parser test suite passes covering `नि़`, `ध़`, `प़`, `सां`, `रें`, `ग॒`, `म॑`, English full/shorthand, messy separators, holds, alternating/swar-only lines, and invalid input.
   - Pasting a line containing `ग॒`, `नि॒`, and `म॑` automatically adds those pads to the deck and plays accurate pitches.
-- **Commit Checkpoint:** `Add forgiving Devanagari/English shabad parser and editor overlay`
+- **Commit & Push Checkpoint:** `Add forgiving Devanagari/English shabad parser and editor overlay` → push upstream to `origin/main`
 
 ### Increment 7 — Settings Drawer, Custom `.wav` & Android Audio Resilience
 - **Goal:** Deliver secondary controls and robust recovery from phone sleep/audio stalls without crowding the main screen.
@@ -338,7 +338,7 @@ flowchart LR
   - Demo Speed visibly scales playback pace while keeping holds proportional.
   - Local `.wav` loads offline, tracks pitch across pads, aligns to tanpura via slider, handles invalid files gracefully, and reverts cleanly to built-in rabab.
   - Locking/unlocking phone and clicking Reset Audio both recover sound cleanly with no duplicate tanpura drones.
-- **Commit Checkpoint:** `Add settings drawer, custom wav loader, and audio recovery`
+- **Commit & Push Checkpoint:** `Add settings drawer, custom wav loader, and audio recovery` → push upstream to `origin/main`
 
 ### Increment 8 — Offline PWA, Subpath Audit & Final Polish
 - **Goal:** Ship an installable, fully offline PWA verified locally, under a subpath, and on GitHub Pages.
@@ -348,7 +348,7 @@ flowchart LR
   - Safe `./sw.js` registration scoped to `./` only on `https:` or `localhost`/`127.0.0.1` (graceful no-op on `file://`).
   - Complete path, offline, and documentation audit; enable GitHub Pages on `dg-code-source/rabab` and verify live URL.
 - **Exit Gate:** Every item in Section 8 passes.
-- **Commit Checkpoint:** `Add offline service worker and finalize PWA polish`
+- **Commit & Push Checkpoint:** `Add offline service worker and finalize PWA polish` → push upstream to `origin/main`
 
 ---
 
