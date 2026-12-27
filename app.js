@@ -680,3 +680,18 @@ updatePitchMatchLabel();
 tokenIndex = Math.max(0, findNextSwarIndex(activeShabad.lines[0].tokens, 0));
 renderDeck();
 renderGuide();
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  const { protocol, hostname } = window.location;
+  const isLocal = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+  if (protocol !== 'https:' && !isLocal) return;
+
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
+      // Service worker registration may be blocked in private/restricted browsing.
+    });
+  });
+}
+
+registerServiceWorker();
