@@ -87,7 +87,9 @@ export function createHold(raw = '-') {
  */
 export function parseSwarToken(raw) {
   if (!raw) return null;
-  let token = raw.normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  // Use NFD so precomposed nukta letters like ऩि (U+0929) or ऱे (U+0931) split cleanly
+  // into their base consonant + combining nukta (U+093C) before mark extraction.
+  let token = raw.normalize('NFD').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
   if (!token || token === '|' || token === ',' || token === ';') return null;
   if (token === '-' || token === '–' || token === '—') return createHold('-');
 
