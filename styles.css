@@ -1,0 +1,101 @@
+:root {
+  --bg-parchment: #f6efe2;
+  --bg-parchment-deep: #eadbc2;
+  --surface-card: #fffaf0;
+  --ink-dark: #2f1b0e;
+  --ink-muted: #6c4c34;
+  --wood-light: #a96939;
+  --wood-mid: #824923;
+  --wood-dark: #572e14;
+  --saffron: #d9821f;
+  --saffron-glow: #f4be55;
+  --border-soft: rgba(92, 51, 23, 0.2);
+  --font-ui: "Noto Sans Devanagari", "Kohinoor Devanagari", "Nirmala UI", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at 50% 0%, #fbf5e9 0%, var(--bg-parchment) 55%, var(--bg-parchment-deep) 100%);
+  color: var(--ink-dark);
+  font-family: var(--font-ui);
+  overscroll-behavior: none;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app-shell {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  gap: 10px;
+}
+
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(255, 250, 240, 0.85);
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  box-shadow: 0 2px 8px rgba(72, 38, 16, 0.08);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: block;
+}
+
+.brand-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.deck-placeholder {
+  width: 100%;
+  height: 100%;
+  border-radius: 18px;
+  border: 1px dashed var(--border-soft);
+  background: rgba(255, 250, 240, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.placeholder-text {
+  margin: 0;
+  font-size: 1.1rem;
+  color: var(--ink-muted);
+}

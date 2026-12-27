@@ -1,0 +1,25 @@
+{
+  "name": "Gurbani Rabab Practice",
+  "short_name": "Rabab",
+  "description": "Offline beginner-friendly Gurbani rabab practice app with guided shabad playback and warm woody plucked sound.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f6efe2",
+  "theme_color": "#7c4420",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
