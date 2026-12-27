@@ -354,6 +354,115 @@ function updateTargetHighlight() {
   }
 }
 
+const graphemeSegmenter =
+  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter('hi', { granularity: 'grapheme' })
+    : null;
+
+/**
+ * Splits a lyric line into display grapheme clusters (Devanagari aksharas kept
+ * intact with their matras, nukta, virama conjuncts, and anusvara marks).
+ */
+function splitLyricGraphemes(text) {
+  if (!text) return [];
+  if (graphemeSegmenter) {
+    return Array.from(graphemeSegmenter.segment(text), (part) => part.segment);
+  }
+  // Fallback for older WebViews lacking Intl.Segmenter.
+  const re = /[\u0904-\u0939\u0958-\u095F]\u093C?(?:\u094D[\u0915-\u0939\u0958-\u095F]\u093C?)*[\u093E-\u094C\u0900-\u0903\u0951\u0952]*|\S/gu;
+  const result = [];
+  let last = 0;
+  let match;
+  while ((match = re.exec(text)) !== null) {
+    if (match.index > last) {
+      result.push(text.slice(last, match.index));
+    }
+    result.push(match[0]);
+    last = re.lastIndex;
+  }
+  if (last < text.length) result.push(text.slice(last));
+  return result;
+}
+
+function isHighlightableAkshara(seg) {
+  if (!seg || /^\s+$/.test(seg)) return false;
+  return !/^[—–\-|,;।॥.!?"'()[\]{}]+$/.test(seg);
+}
+
+/**
+ * Maps each token in a line to an active [start, end) range of highlightable
+ * lyric aksharas. Hold tokens inherit the previous swar's range smoothly.
+ */
+function computeLyricHighlightRange(tokens, activeTokenIdx, aksharaCount) {
+  if (aksharaCount <= 0 || activeTokenIdx < 0 || !tokens.length) return null;
+
+  let swarCount = 0;
+  for (const tok of tokens) {
+    if (tok.kind === 'swar') swarCount += 1;
+  }
+  if (swarCount === 0) return null;
+
+  // Walk up to activeTokenIdx to find the current or held swar ordinal.
+  let swarOrdinal = -1;
+  for (let i = 0; i <= activeTokenIdx && i < tokens.length; i++) {
+    if (tokens[i].kind === 'swar') swarOrdinal += 1;
+  }
+  if (swarOrdinal < 0) return null;
+
+  const start = Math.min(aksharaCount - 1, Math.floor((swarOrdinal * aksharaCount) / swarCount));
+  let end = start + 1;
+  if (aksharaCount > swarCount) {
+    end = Math.min(aksharaCount, Math.floor(((swarOrdinal + 1) * aksharaCount) / swarCount));
+    if (end <= start) end = start + 1;
+  }
+  return { start, end };
+}
+
+function renderLyricLine(text, lineTokens, activeTokenIdx) {
+  lyricText.textContent = '';
+  if (!text) {
+    lyricText.textContent = `पंक्ति ${lineIndex + 1}`;
+    return;
+  }
+
+  if (!isDemoPlaying || activeTokenIdx < 0) {
+    lyricText.textContent = text;
+    return;
+  }
+
+  const segments = splitLyricGraphemes(text);
+  let aksharaCount = 0;
+  for (const seg of segments) {
+    if (isHighlightableAkshara(seg)) aksharaCount += 1;
+  }
+
+  const range = computeLyricHighlightRange(lineTokens, activeTokenIdx, aksharaCount);
+  if (!range) {
+    lyricText.textContent = text;
+    return;
+  }
+
+  let aksharaIdx = 0;
+  const frag = document.createDocumentFragment();
+  for (const seg of segments) {
+    if (!isHighlightableAkshara(seg)) {
+      frag.appendChild(document.createTextNode(seg));
+      continue;
+    }
+    const span = document.createElement('span');
+    span.className = 'lyric-char';
+    span.textContent = seg;
+    if (aksharaIdx < range.start) {
+      span.classList.add('is-done');
+    } else if (aksharaIdx >= range.start && aksharaIdx < range.end) {
+      span.classList.add('is-active');
+    }
+    frag.appendChild(span);
+    aksharaIdx += 1;
+  }
+  lyricText.appendChild(frag);
+}
+
 function renderGuide() {
   const line = getCurrentLine();
   const totalLines = activeShabad.lines.length;
@@ -369,7 +478,8 @@ function renderGuide() {
 
   const sectionLabel = line.section ? `${line.section} · ` : '';
   lineMeta.textContent = `${sectionLabel}${lineIndex + 1}/${totalLines}`;
-  lyricText.textContent = line.lyric || `पंक्ति ${lineIndex + 1}`;
+  const activeIdx = isDemoPlaying ? demoTokenIndex : tokenIndex;
+  renderLyricLine(line.lyric, line.tokens, activeIdx);
   swarStrip.innerHTML = '';
 
   if (isComplete) {
@@ -387,7 +497,6 @@ function renderGuide() {
     return;
   }
 
-  const activeIdx = isDemoPlaying ? demoTokenIndex : tokenIndex;
   line.tokens.forEach((tok, idx) => {
     const pill = document.createElement('span');
     pill.className = 'swar-pill';

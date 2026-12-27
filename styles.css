@@ -212,10 +212,27 @@ body {
   font-size: clamp(0.95rem, 2.2vw, 1.25rem);
   font-weight: 700;
   color: var(--ink-dark);
-  line-height: 1.25;
+  line-height: 1.45;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.lyric-char {
+  display: inline;
+  border-radius: 5px;
+  padding: 1px 0;
+  transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+
+.lyric-char.is-done {
+  color: rgba(47, 27, 14, 0.56);
+}
+
+.lyric-char.is-active {
+  background: linear-gradient(180deg, rgba(247, 207, 117, 0.92) 0%, rgba(229, 157, 45, 0.88) 100%);
+  color: #241004;
+  box-shadow: 0 0 0 2px rgba(217, 130, 31, 0.32);
 }
 
 .guide-actions {
