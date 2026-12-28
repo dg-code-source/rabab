@@ -101,6 +101,7 @@ body {
   background: var(--surface-card);
   border: 1px solid var(--border-soft);
   border-radius: 10px;
+  min-height: 40px;
   padding: 6px 10px;
   outline: none;
   cursor: pointer;
@@ -127,7 +128,8 @@ body {
   background: var(--surface-card);
   border: 1px solid var(--border-soft);
   border-radius: 999px;
-  padding: 6px 11px;
+  min-height: 40px;
+  padding: 6px 12px;
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 80ms ease;
@@ -146,6 +148,13 @@ body {
   color: #2b1405;
   border-color: #a95f10;
   box-shadow: 0 2px 7px rgba(217, 130, 31, 0.35);
+}
+
+.paste-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .sur-btn {
@@ -243,8 +252,9 @@ body {
 }
 
 .icon-btn {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
   border-radius: 10px;
   border: 1px solid var(--border-soft);
   background: var(--surface-card);
@@ -272,7 +282,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-height: 32px;
+  min-height: 34px;
 }
 
 .swar-pill {
@@ -325,7 +335,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 12px;
+  padding: 0 0 0 12px;
   border-radius: 999px;
   background: rgba(217, 130, 31, 0.16);
   border: 1px solid rgba(217, 130, 31, 0.45);
@@ -340,9 +350,10 @@ body {
   background: var(--saffron);
   color: #fffaf0;
   font-family: var(--font-ui);
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   font-weight: 700;
-  padding: 3px 10px;
+  min-height: 32px;
+  padding: 3px 14px;
   cursor: pointer;
 }
 
@@ -556,41 +567,6 @@ body {
   border-color: var(--saffron-glow);
 }
 
-@media (orientation: landscape) and (max-height: 440px) {
-  .app-shell {
-    gap: 5px;
-    padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
-  }
-
-  .top-bar {
-    padding: 4px 8px;
-  }
-
-  .guide-bar {
-    padding: 5px 10px 4px;
-    gap: 3px;
-  }
-
-  .swar-pill {
-    height: 26px;
-    min-width: 28px;
-    padding: 0 5px;
-  }
-
-  .icon-btn {
-    width: 30px;
-    height: 30px;
-  }
-
-  .deck-frame {
-    padding: 7px;
-  }
-
-  .swar-pad {
-    padding-bottom: 14px;
-  }
-}
-
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -625,6 +601,23 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.modal-card > .modal-header,
+.settings-drawer > .modal-header {
+  position: sticky;
+  top: -14px;
+  z-index: 1;
+  margin: -14px -14px 0;
+  padding: 10px 14px 8px;
+  background: var(--bg-parchment);
+  flex-shrink: 0;
+}
+
+.settings-drawer > .modal-header {
+  top: calc(-1 * max(14px, env(safe-area-inset-top)));
+  margin-top: calc(-1 * max(14px, env(safe-area-inset-top)));
+  padding-top: max(10px, env(safe-area-inset-top));
 }
 
 .modal-title {
@@ -701,7 +694,12 @@ body {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 2px;
+  position: sticky;
+  bottom: -14px;
+  margin: 0 -14px -14px;
+  padding: 8px 14px 12px;
+  background: var(--bg-parchment);
+  flex-shrink: 0;
 }
 
 .drawer-backdrop {
@@ -766,6 +764,8 @@ body {
 
 .range-input {
   width: 100%;
+  height: 32px;
+  margin: 0;
   accent-color: var(--saffron);
   cursor: pointer;
 }
@@ -797,16 +797,115 @@ body {
   padding: 8px 12px;
 }
 
+.setting-group,
+.format-example {
+  flex-shrink: 0;
+}
+
+/* Phones held upright: controls in two full-width rows, pads in a grid. */
 @media (orientation: portrait) {
-  .shabad-subtitle {
+  .app-shell {
+    gap: 6px;
+    padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+
+  .top-bar {
+    display: grid;
+    grid-template-columns: repeat(20, minmax(0, 1fr));
+    gap: 6px;
+    padding: 6px;
+  }
+
+  .brand,
+  .top-controls {
+    display: contents;
+  }
+
+  .brand-icon,
+  .paste-label {
+    display: none;
+  }
+
+  .top-bar .pill-btn,
+  .top-bar .icon-btn,
+  .shabad-select {
+    width: 100%;
+    max-width: none;
+    height: 44px;
+    padding: 0 6px;
+  }
+
+  .shabad-select {
+    grid-area: 1 / 1 / 2 / 13;
+    padding-left: 10px;
+  }
+
+  .paste-btn {
+    grid-area: 1 / 13 / 2 / 17;
+    border-radius: 10px;
+  }
+
+  #settingsBtn {
+    grid-area: 1 / 17 / 2 / 21;
+  }
+
+  #demoBtn {
+    grid-area: 2 / 1 / 3 / 7;
+  }
+
+  #tanpuraBtn {
+    grid-area: 2 / 7 / 3 / 13;
+  }
+
+  #surBtn {
+    grid-area: 2 / 13 / 3 / 21;
+  }
+
+  .guide-bar {
+    padding: 6px 8px;
+  }
+
+  .lyric-group {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+  }
+
+  .line-meta {
+    font-size: 0.68rem;
+    padding: 0 8px;
+  }
+
+  .lyric-text {
+    max-width: 100%;
+    font-size: clamp(0.92rem, 4.4vw, 1.25rem);
+    /* Long lyrics wrap to a second line instead of being cut off. */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     white-space: normal;
+    line-height: 1.35;
+  }
+
+  /* Reserve two rows so the pads stay still from line to line. */
+  .swar-strip {
+    align-content: safe center;
+    min-height: 67px;
+    max-height: 102px;
+    padding: 2px 0;
+    overflow-y: auto;
+  }
+
+  .deck-frame {
+    padding: 8px 8px 12px;
+    border-radius: 16px;
   }
 
   .pad-deck {
     display: grid;
     grid-template-columns: repeat(var(--portrait-cols, 4), minmax(0, 1fr));
     grid-auto-rows: minmax(0, 1fr);
-    gap: 7px;
+    gap: 9px 7px;
   }
 
   .swar-pad {
@@ -815,6 +914,137 @@ body {
   }
 
   .pad-base {
-    font-size: clamp(1.25rem, 5.4vw, 1.95rem);
+    font-size: clamp(1.4rem, 7vw, 2.3rem);
+  }
+}
+
+@media (orientation: portrait) and (max-height: 600px) {
+  .pad-sa-tag {
+    display: none;
+  }
+}
+
+/* Phones held sideways: height is scarce, so give it to the pads. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .app-shell {
+    gap: 4px;
+    padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+
+  .top-bar {
+    flex-wrap: nowrap;
+    padding: 3px 6px;
+  }
+
+  .brand {
+    flex: 1 1 0;
+  }
+
+  .top-controls {
+    flex-wrap: nowrap;
+  }
+
+  .shabad-select {
+    max-width: none;
+    font-size: 0.86rem;
+  }
+
+  .guide-bar {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 10px;
+    padding: 3px 6px 3px 10px;
+  }
+
+  .guide-top {
+    display: contents;
+  }
+
+  .lyric-group {
+    grid-area: 1 / 1;
+  }
+
+  .shabad-subtitle {
+    grid-area: 1 / 2;
+    text-align: right;
+  }
+
+  .guide-actions {
+    grid-area: 1 / 3 / 3 / 4;
+  }
+
+  .lyric-text {
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+
+  .swar-strip {
+    grid-area: 2 / 1 / 3 / 3;
+    flex-wrap: nowrap;
+    justify-content: safe center;
+    gap: 4px;
+    min-height: 32px;
+    padding: 0 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+
+  .swar-pill {
+    flex: 0 1 34px;
+    min-width: 25px;
+    height: 27px;
+    padding: 0 2px;
+    font-size: 0.92rem;
+  }
+
+  .swar-pill.is-hold {
+    flex-basis: 18px;
+    min-width: 10px;
+    padding: 0;
+  }
+
+  .deck-frame {
+    padding: 6px 6px 10px;
+    border-radius: 14px;
+  }
+
+  .swar-pad {
+    padding: 8px 1px 10px;
+  }
+
+  .pad-base {
+    font-size: clamp(1.25rem, 3.2vw, 2.05rem);
+  }
+
+  .pad-sa-tag {
+    top: 6px;
+  }
+
+  .paste-textarea {
+    min-height: 96px;
+  }
+
+  /* Show the text box before the example, which can be scrolled to. */
+  .format-example {
+    order: 1;
+  }
+
+  .modal-footer {
+    order: 2;
+  }
+}
+
+@media (orientation: landscape) and (max-width: 740px) {
+  .brand-icon,
+  .paste-label {
+    display: none;
+  }
+
+  .top-bar .paste-btn {
+    width: 40px;
+    padding: 0;
+    border-radius: 10px;
   }
 }

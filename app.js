@@ -472,6 +472,16 @@ function renderLyricLine(text, lineTokens, activeTokenIdx) {
   lyricText.appendChild(frag);
 }
 
+/** Keeps the current swar visible when a long line overflows the strip. */
+function scrollStripToTarget() {
+  const pill = swarStrip.querySelector('.is-target');
+  if (!pill) return;
+  const strip = swarStrip.getBoundingClientRect();
+  const box = pill.getBoundingClientRect();
+  swarStrip.scrollLeft += box.left + box.width / 2 - (strip.left + strip.width / 2);
+  swarStrip.scrollTop += box.top + box.height / 2 - (strip.top + strip.height / 2);
+}
+
 function renderGuide() {
   const line = getCurrentLine();
   const totalLines = activeShabad.lines.length;
@@ -521,6 +531,7 @@ function renderGuide() {
     }
     swarStrip.appendChild(pill);
   });
+  scrollStripToTarget();
 
   updateTargetHighlight();
 }
@@ -674,7 +685,9 @@ function openPasteModal() {
   pasteError.hidden = true;
   pasteError.textContent = '';
   pasteModal.hidden = false;
-  window.setTimeout(() => pasteTextarea.focus(), 40);
+  // On touch screens, wait for a tap so the keyboard does not cover the instructions.
+  const isTouch = window.matchMedia('(pointer: coarse)').matches;
+  window.setTimeout(() => (isTouch ? closePasteBtn : pasteTextarea).focus(), 40);
 }
 
 function closePasteModal() {
@@ -880,6 +893,10 @@ padDeck.addEventListener('pointermove', handlePadMove);
 window.addEventListener('pointerup', releasePointer);
 window.addEventListener('pointercancel', releasePointer);
 window.addEventListener('resize', refreshPadHitAreas);
+if (typeof ResizeObserver === 'function') {
+  // Pads also move when the guide above them changes height.
+  new ResizeObserver(refreshPadHitAreas).observe(padDeck);
+}
 window.addEventListener('orientationchange', () => window.setTimeout(refreshPadHitAreas, 120));
 
 populateShabadSelector();
