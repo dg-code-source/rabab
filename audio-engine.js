@@ -1,3 +1,5 @@
+import { HARMONIUM_SAMPLES } from './harmonium-samples.js';
+
 export const SUR_ORDER = ['low', 'medium', 'high'];
 
 export const SUR_PRESETS = {
@@ -271,6 +273,11 @@ export function synthesizeRababNote(freq, sampleRate, seed = 1337, variant = 0) 
 export class RababAudioEngine {
   constructor() {
     this.ctx = null;
+    this.instrument = 'rabab';
+    this.harmoniumNotes = null;
+    this._harmoniumPromise = null;
+    this._instrumentRequest = 0;
+    this.sustainedVoices = new Set();
     this.sur = DEFAULT_SUR;
     this.buffers = new Map();
     this.variantToggle = new Map();
@@ -435,6 +442,60 @@ export class RababAudioEngine {
     }
   }
 
+  /** True when notes ring until released (harmonium) instead of decaying. */
+  isSustained() {
+    return this.instrument === 'harmonium' && !this.customBuffer;
+  }
+
+  /**
+   * Fetches and decodes the harmonium loops once. Decoding uses an offline context,
+   * so it works before the first tap and the buffers survive Reset Audio.
+   */
+  _loadHarmonium() {
+    if (!this._harmoniumPromise) {
+      this._harmoniumPromise = (async () => {
+        const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        const decoder = new OfflineCtx(1, 1, 48000);
+        this.harmoniumNotes = await Promise.all(
+          HARMONIUM_SAMPLES.map(async (spec) => {
+            const response = await fetch(spec.file);
+            if (!response.ok) throw new Error(`Missing ${spec.file}`);
+            const buffer = await decoder.decodeAudioData(await response.arrayBuffer());
+            return { ...spec, buffer };
+          })
+        );
+      })();
+      this._harmoniumPromise.catch(() => {
+        this._harmoniumPromise = null; // Allow a later retry.
+      });
+    }
+    return this._harmoniumPromise;
+  }
+
+  /**
+   * Switches the built-in sound. Resolves to 'ok', 'failed' (previous sound kept),
+   * or 'superseded' when a newer choice was made while loading.
+   */
+  async setInstrument(id) {
+    const request = ++this._instrumentRequest;
+    if (id === 'harmonium') {
+      try {
+        await this._loadHarmonium();
+      } catch {
+        return request === this._instrumentRequest ? 'failed' : 'superseded';
+      }
+      if (request !== this._instrumentRequest) return 'superseded';
+    }
+    this.stopSustained();
+    this.instrument = id === 'harmonium' ? 'harmonium' : 'rabab';
+    return 'ok';
+  }
+
+  /** Releases every held harmonium note. */
+  stopSustained(fadeSec = 0.08) {
+    for (const voice of [...this.sustainedVoices]) voice.stop(fadeSec);
+  }
+
   async loadCustomWav(file) {
     if (!file) return { ok: false, error: 'No file selected.' };
     await this.unlock();
@@ -474,6 +535,7 @@ export class RababAudioEngine {
       const wasTanpuraOn = this.tanpuraEnabled;
       const oldCtx = this.ctx;
 
+      this.sustainedVoices.clear();
       this.tanpura = null;
       this.tarafFilters = [];
       this.bodyInput = null;
@@ -524,7 +586,7 @@ export class RababAudioEngine {
   }
 
   preload(swars) {
-    if (!this.ensureContext()) return;
+    if (!this.ensureContext() || this.isSustained()) return;
     for (const swar of swars) {
       this._getBuffer(swar, 0);
     }
@@ -650,12 +712,80 @@ export class RababAudioEngine {
     return false;
   }
 
-  playNote(swar, { gain = 1.0 } = {}) {
+  /**
+   * Plays a looped harmonium reed that rings until stop(), or for holdSec if given.
+   */
+  _playHarmonium(ctx, swar, gain, holdSec) {
+    const freq = this.getFrequency(swar);
+    const distance = (note) => Math.abs(Math.log(note.freq / freq));
+    const note = this.harmoniumNotes.reduce((a, b) => (distance(b) < distance(a) ? b : a));
+    const now = ctx.currentTime;
+
+    const source = ctx.createBufferSource();
+    source.buffer = note.buffer;
+    source.playbackRate.setValueAtTime(freq / note.freq, now);
+    source.loop = true;
+    source.loopStart = note.loopStart;
+    source.loopEnd = note.loopEnd;
+
+    const noteGain = ctx.createGain();
+    const level = Math.max(0.01, gain);
+    noteGain.gain.setValueAtTime(level, now);
+    source.connect(noteGain);
+    noteGain.connect(this.cleanInput);
+
+    const endAt = (time) => {
+      noteGain.gain.setValueAtTime(level, time);
+      noteGain.gain.linearRampToValueAtTime(0, time + 0.08);
+      source.stop(time + 0.09);
+    };
+
+    const voice = {
+      source,
+      gainNode: noteGain,
+      anchorSwar: swar,
+      currentSwar: swar,
+      baseRate: freq / note.freq,
+      sustained: true,
+      active: true,
+      stop: (fadeSec = 0.08) => {
+        if (!voice.active) return;
+        voice.active = false;
+        this.sustainedVoices.delete(voice);
+        const t = ctx.currentTime;
+        noteGain.gain.cancelScheduledValues(t);
+        noteGain.gain.setValueAtTime(noteGain.gain.value, t);
+        noteGain.gain.linearRampToValueAtTime(0, t + fadeSec);
+        source.stop(t + fadeSec + 0.01);
+      },
+      // Finger lifted: end the note, but let a quick tap still sound as a full note.
+      release: () => {
+        if (voice.active) endAt(Math.max(ctx.currentTime, now + 0.3));
+      }
+    };
+    source.onended = () => {
+      voice.active = false;
+      this.sustainedVoices.delete(voice);
+      source.disconnect();
+      noteGain.disconnect();
+    };
+
+    source.start(now);
+    if (holdSec > 0) {
+      endAt(now + holdSec);
+    }
+    this.sustainedVoices.add(voice);
+    return voice;
+  }
+
+  playNote(swar, { gain = 1.0, holdSec = 0 } = {}) {
     const ctx = this.ensureContext();
     if (!ctx) return null;
     if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
       ctx.resume().catch(() => {});
     }
+
+    if (this.isSustained()) return this._playHarmonium(ctx, swar, gain, holdSec);
 
     const useCustom = Boolean(this.customBuffer);
     let buffer;
@@ -732,7 +862,8 @@ export class RababAudioEngine {
    * from its anchor pitch). Returns false when a fresh pluck is preferable.
    */
   glideVoice(voice, targetSwar, { glideSec = 0.055 } = {}) {
-    if (!voice || !voice.active || !this.ctx) return false;
+    // Harmonium reeds cannot bend, so sliding moves to a new note.
+    if (!voice || !voice.active || voice.sustained || !this.ctx) return false;
     const semitoneDist = Math.abs(targetSwar.semitone - voice.anchorSwar.semitone);
     if (semitoneDist > 3) return false;
 

@@ -92,6 +92,9 @@ def main():
     tmp = tempfile.mkdtemp()
     try:
         shutil.copy(os.path.join(ROOT, 'audio-engine.js'), os.path.join(tmp, 'engine.mjs'))
+        shutil.copy(os.path.join(ROOT, 'harmonium-samples.js'), tmp)
+        with open(os.path.join(tmp, 'package.json'), 'w') as fh:
+            fh.write('{"type": "module"}')
         with open(os.path.join(tmp, 'render.mjs'), 'w') as fh:
             fh.write(RENDER)
         subprocess.run(['node', 'render.mjs'], cwd=tmp, check=True)

@@ -27,6 +27,8 @@ const demoSpeedSlider = document.getElementById('demoSpeedSlider');
 const demoSpeedLabel = document.getElementById('demoSpeedLabel');
 const resetAudioBtn = document.getElementById('resetAudioBtn');
 const audioStatusHint = document.getElementById('audioStatusHint');
+const instrumentBtns = [...document.querySelectorAll('[data-instrument]')];
+const instrumentStatus = document.getElementById('instrumentStatus');
 const customWavInput = document.getElementById('customWavInput');
 const customWavStatus = document.getElementById('customWavStatus');
 const customWavError = document.getElementById('customWavError');
@@ -61,6 +63,8 @@ let demoTokenIndex = -1;
 let demoSpeed = 1.0;
 
 const BASE_DEMO_STEP_MS = 720;
+const HOLD_STEP_RATIO = 0.85;
+const INSTRUMENT_KEY = 'rabab-instrument';
 
 function clearDemoTimer() {
   if (demoTimer !== null) {
@@ -91,6 +95,7 @@ function stopDemo() {
   clearDemoTimer();
   isDemoPlaying = false;
   demoTokenIndex = -1;
+  audio.stopSustained();
   updateDemoButton();
   for (const pad of padBySwarId.values()) {
     pad.classList.remove('is-pressed');
@@ -135,7 +140,11 @@ function scheduleDemoStep() {
 
   let delayMs = stepMs;
   if (tok.kind === 'swar') {
-    audio.playNote(tok, { gain: 0.92 });
+    // Sustained sounds ring through any following '-' holds, with a slight gap before the next note.
+    let holds = 0;
+    while (line.tokens[demoTokenIndex + 1 + holds]?.kind === 'hold') holds += 1;
+    const holdSec = (stepMs * (1 + holds * HOLD_STEP_RATIO) * 0.94) / 1000;
+    audio.playNote(tok, { gain: 0.92, holdSec });
     const pad = padBySwarId.get(tok.id);
     if (pad) {
       pad.classList.add('is-pressed');
@@ -146,7 +155,7 @@ function scheduleDemoStep() {
       }, Math.max(180, Math.round(stepMs * 0.72)));
     }
   } else {
-    delayMs = Math.round(stepMs * 0.85);
+    delayMs = Math.round(stepMs * HOLD_STEP_RATIO);
   }
 
   demoTokenIndex += 1;
@@ -600,8 +609,8 @@ function handlePadMove(e) {
   // Glide smoothly up to 3 semitones from anchor; re-pluck gently beyond that range.
   const glided = audio.glideVoice(entry.voice, hit.swar);
   if (!glided) {
-    if (entry.voice) entry.voice.stop(0.035);
-    entry.voice = audio.playNote(hit.swar, { gain: 0.85 });
+    if (entry.voice) entry.voice.stop(audio.isSustained() ? 0.06 : 0.035);
+    entry.voice = audio.playNote(hit.swar, { gain: audio.isSustained() ? 1.0 : 0.85 });
   }
 
   entry.pad = hit.pad;
@@ -652,6 +661,7 @@ function releasePointer(e) {
   const entry = activePointers.get(e.pointerId);
   if (!entry) return;
   activePointers.delete(e.pointerId);
+  if (entry.voice && entry.voice.sustained) entry.voice.release();
   if (!isPadStillHeld(entry.pad)) {
     entry.pad.classList.remove('is-pressed');
   }
@@ -744,6 +754,52 @@ async function handleResetAudio() {
   }
 }
 
+function updateInstrumentUi(message = '') {
+  for (const btn of instrumentBtns) {
+    const selected = !audio.customBuffer && btn.dataset.instrument === audio.instrument;
+    btn.classList.toggle('is-active', selected);
+    btn.setAttribute('aria-pressed', String(selected));
+  }
+  instrumentStatus.textContent =
+    message ||
+    (audio.customBuffer
+      ? 'Using your custom sound.'
+      : audio.instrument === 'harmonium'
+        ? 'Real harmonium recordings. Hold a pad to keep the note sounding.'
+        : 'Plucked rabab-like sound.');
+}
+
+async function selectInstrument(id) {
+  if (id === 'harmonium') updateInstrumentUi('Loading harmonium…');
+  const result = await audio.setInstrument(id);
+  if (result === 'superseded') return;
+  if (result === 'failed') {
+    updateInstrumentUi('Could not load the harmonium. Check your connection and try again.');
+    return;
+  }
+  try {
+    localStorage.setItem(INSTRUMENT_KEY, id);
+  } catch {
+    // Storage may be blocked; the choice then lasts for this session only.
+  }
+  updateInstrumentUi();
+  if (audio.ctx) audio.preload(deckSwars);
+}
+
+async function handleInstrumentClick(id) {
+  stopDemo();
+  if (audio.customBuffer) handleRevertCustom();
+  await selectInstrument(id);
+}
+
+function restoreInstrument() {
+  try {
+    if (localStorage.getItem(INSTRUMENT_KEY) === 'harmonium') selectInstrument('harmonium');
+  } catch {
+    // Storage may be blocked; keep the default sound.
+  }
+}
+
 async function handleCustomWavSelected(e) {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
@@ -755,19 +811,22 @@ async function handleCustomWavSelected(e) {
     customWavError.hidden = false;
     customWavStatus.textContent = audio.customBuffer
       ? `Custom: ${audio.customFileName}`
-      : 'Using built-in woody rabab sound.';
+      : 'No custom sound loaded.';
     return;
   }
   customWavStatus.textContent = `Custom: ${result.name}`;
   revertRababBtn.hidden = false;
+  audio.stopSustained();
+  updateInstrumentUi();
 }
 
-function handleRevertRabab() {
+function handleRevertCustom() {
   audio.clearCustomWav();
   customWavInput.value = '';
   customWavError.hidden = true;
-  customWavStatus.textContent = 'Using built-in woody rabab sound.';
+  customWavStatus.textContent = 'No custom sound loaded.';
   revertRababBtn.hidden = true;
+  updateInstrumentUi();
   if (audio.ctx) audio.preload(deckSwars);
 }
 
@@ -797,10 +856,17 @@ pitchMatchSlider.addEventListener('input', (e) => {
   audio.setCustomFineTune(e.target.value);
   updatePitchMatchLabel();
 });
-revertRababBtn.addEventListener('click', handleRevertRabab);
+revertRababBtn.addEventListener('click', handleRevertCustom);
+for (const btn of instrumentBtns) {
+  btn.addEventListener('click', () => handleInstrumentClick(btn.dataset.instrument));
+}
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     audio.resumeIfNeeded();
+  } else {
+    // A held note would otherwise keep sounding after leaving the app.
+    if (audio.isSustained()) stopDemo();
+    audio.stopSustained();
   }
 });
 window.addEventListener('keydown', (e) => {
@@ -821,6 +887,7 @@ updateSurButton();
 updateDemoButton();
 updateDemoSpeedLabel();
 updatePitchMatchLabel();
+updateInstrumentUi();
 tokenIndex = Math.max(0, findNextSwarIndex(activeShabad.lines[0].tokens, 0));
 renderDeck();
 renderGuide();
@@ -844,4 +911,5 @@ function registerServiceWorker() {
   }
 }
 
+restoreInstrument();
 registerServiceWorker();

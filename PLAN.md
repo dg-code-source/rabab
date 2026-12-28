@@ -367,7 +367,7 @@ flowchart LR
 
 ## 9. Audio Quality Upgrade
 
-> **Paused 2026-12-28, not started in the app.** Start with [AUDIO-NOTES.md](./AUDIO-NOTES.md) for findings, open questions and next steps.
+> **Rabab sound work paused 2026-12-28, not started in the app.** Harmonium was added as a second sound: `harmonium-samples.js`, `harmonium/`, and `_playHarmonium()` in `audio-engine.js`. Start with [AUDIO-NOTES.md](./AUDIO-NOTES.md) for findings, open questions and next steps.
 
 Increments 0–8 are built. This section covers only the sound.
 
@@ -435,6 +435,6 @@ The order is by expected benefit. Each increment ends with the automated check a
 
 ### 9.3 Rules for every increment
 - Change `audio-engine.js` and, where needed, `app.js`. No frameworks, build step or CDN.
-- Bump `CACHE_NAME` in `sw.js` each time (currently `rabab-pwa-v4`), or installed phones keep the old sound. Add any new runtime file to `ASSETS`.
+- Bump `CACHE_NAME` in `sw.js` each time (currently `rabab-pwa-v5`), or installed phones keep the old sound. Add any new runtime file to `ASSETS`.
 - Recheck meend, demo, custom `.wav`, sur change and Reset Audio.
 - Ear check on both the phone speaker and headphones. The numeric targets are starting points; if they conflict with the ear check, the ear wins and the target is updated here.

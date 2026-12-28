@@ -747,6 +747,17 @@ body {
   gap: 8px;
 }
 
+.instrument-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.instrument-row .pill-btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+}
+
 .setting-value {
   font-size: 0.78rem;
   font-weight: 700;

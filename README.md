@@ -6,6 +6,7 @@ A lightweight, offline-capable Progressive Web App built with plain HTML, CSS, a
 
 - **Minimalist Warm Theme:** Parchment cream, carved-wood touch pads, saffron/gold target glow, landscape-first single row with a clean portrait fallback.
 - **Built-In Woody Rabab Engine:** Pre-rendered fractional-delay Karplus-Strong physical model featuring paired gut-string courses, wooden *jawa*/goatskin attack transient, synthesized mulberry-wood chamber `ConvolverNode` body IR, subtle scale-tuned sympathetic *taraf* shimmer, pluck pitch-settle, alternating organic pluck variants, Just Intonation (`Low` A#3, `Medium` C#4 / Kali 1 default, `High` E4), soft Sa–Pa tanpura drone, and smooth meend pitch glides.
+- **Harmonium:** Choose **Settings → Sound → Harmonium** for real harmonium recordings. Notes ring while a pad is held. Works offline; sources are in [harmonium/README.md](./harmonium/README.md).
 - **Want Real Recorded Rabab Audio?** Open **Settings → Custom `.wav` Sound** to load a dry, real single-note rabab pluck (recorded yourself or from a verified CC0 source such as Freesound filtered to *Creative Commons 0*) and align it with the **Pitch Match** slider.
 - **Beginner-Friendly Practice:** Pre-loaded *मैं बंजारन राम की* (starter melody inspired by Bhai Nirmal Singh Ji Khalsa, ready to edit anytime) plus two finger warm-up alankars, guided "Wait for Me" mode, gentle wrong-pad audio/wobble, and listen-first Demo playback.
 - **Forgiving Paste / Edit Parser:** Paste Devanagari or English swars (full names or shorthand, komal/tivra/octave marks, holds `-`, bar lines `|`) for session-only practice.
@@ -34,4 +35,4 @@ Then open `http://localhost:8000/` in your browser. All paths are relative (`./`
 
 See [PLAN.md](./PLAN.md) for the architecture and incremental execution plan.
 
-Audio quality work is paused. See [AUDIO-NOTES.md](./AUDIO-NOTES.md) for findings and how to resume.
+Work on the rabab sound is paused. See [AUDIO-NOTES.md](./AUDIO-NOTES.md) for findings and how to resume.

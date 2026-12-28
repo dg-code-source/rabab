@@ -1,6 +1,6 @@
 # Audio Investigation Notes
 
-**Status (2026-12-28): paused. No sound change has been made to the app.** Read this first when resuming, then [PLAN.md, Section 9](./PLAN.md#9-audio-quality-upgrade).
+**Status (2026-12-28): paused. The rabab sound is unchanged.** Harmonium was added as a second sound instead, from real CC0 recordings (see [harmonium/README.md](./harmonium/README.md)); the owner's listening check is pending. Read this first when resuming, then [PLAN.md, Section 9](./PLAN.md#9-audio-quality-upgrade).
 
 ## Start here next time
 
@@ -66,6 +66,7 @@ Expect something rabab-like, not an exact match. An AI assistant working from me
 | --- | --- |
 | `python3 tools/measure-engine.py` | Tuning, level, decay, brightness, partials and render time for every pad |
 | `python3 tools/measure-engine.py --clip OUT.f32` | Also writes the current `सा रे ग म प` sound |
+| `python3 tools/make-harmonium.py WAV_DIR` | Rebuilds the harmonium loops |
 | `python3 tools/make-blend.py GUITAR_DIR BANJO_DIR OUT_DIR [CLIP.f32]` | Rebuilds the rejected blends |
 
 They need Node, Python 3, numpy and scipy; the blend tool also needs ffmpeg. `measure-engine.py` copies the filter settings from `_buildGraph()` and leaves out the compressor, so update it when the graph changes. It is a starting point for increment 9, which also needs pass/fail checks.

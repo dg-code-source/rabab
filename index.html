@@ -111,6 +111,15 @@
       </div>
 
       <div class="setting-group">
+        <span class="field-label" id="instrumentLabel">Sound</span>
+        <div class="instrument-row" role="group" aria-labelledby="instrumentLabel">
+          <button type="button" class="pill-btn" data-instrument="rabab" aria-pressed="true">रबाब · Rabab</button>
+          <button type="button" class="pill-btn" data-instrument="harmonium" aria-pressed="false">हारमोनियम · Harmonium</button>
+        </div>
+        <p class="setting-hint" id="instrumentStatus" role="status"></p>
+      </div>
+
+      <div class="setting-group">
         <div class="setting-row">
           <label class="field-label" for="demoSpeedSlider">Demo Speed</label>
           <span class="setting-value" id="demoSpeedLabel">Calm</span>
@@ -128,7 +137,7 @@
       <div class="setting-group">
         <label class="field-label" for="customWavInput">Custom .wav Sound (Optional)</label>
         <input type="file" id="customWavInput" class="file-input" accept="audio/wav,audio/*">
-        <p class="setting-hint" id="customWavStatus">Using built-in woody rabab sound.</p>
+        <p class="setting-hint" id="customWavStatus">No custom sound loaded.</p>
 
         <div class="setting-row">
           <label class="field-label" for="pitchMatchSlider">Pitch Match</label>
@@ -136,7 +145,7 @@
         </div>
         <input type="range" id="pitchMatchSlider" class="range-input" min="-12" max="12" step="0.05" value="0">
         <p class="form-error" id="customWavError" role="alert" hidden></p>
-        <button type="button" id="revertRababBtn" class="pill-btn full-width-btn" hidden>Use Built-In Rabab</button>
+        <button type="button" id="revertRababBtn" class="pill-btn full-width-btn" hidden>Remove Custom Sound</button>
       </div>
     </aside>
   </div>
