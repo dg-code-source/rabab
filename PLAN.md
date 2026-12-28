@@ -367,6 +367,8 @@ flowchart LR
 
 ## 9. Audio Quality Upgrade
 
+> **Paused 2026-12-28, not started in the app.** Start with [AUDIO-NOTES.md](./AUDIO-NOTES.md) for findings, open questions and next steps.
+
 Increments 0–8 are built. This section covers only the sound.
 
 ### 9.1 What is wrong today (measured)
@@ -390,7 +392,7 @@ Tuning is good (within about 2 cents), so the delay-line pitch math stays as it 
 The order is by expected benefit. Each increment ends with the automated check and an ear check on the phone.
 
 #### Increment 9 — Audio check script
-- Add `tools/audio-check.mjs`: plain Node, no dependencies, not in the `sw.js` asset list.
+- Turn the existing `tools/measure-engine.py` into a pass/fail check with the targets below. Keep it out of the `sw.js` asset list.
 - Render every pad, sur and variant through the same body and filter chain. Report tuning, loudness, peak, overtone levels, decay and render time.
 - Write before/after `.wav` files outside the repo for listening.
 - **Exit gate:** reproduces the 9.1 figures on the current engine.
@@ -428,7 +430,7 @@ The order is by expected benefit. Each increment ends with the automated check a
 - Needs 5–6 dry single notes across the range, 2 takes each, self-recorded or with a verified CC0 licence. Record the source and licence in `README.md`.
 - Shift each sample by at most 2–3 semitones, bypass the synthetic body, and match loudness to 9.2 targets. Keep the synth as fallback.
 - Budget: about 1.5 MB in total, cached by `sw.js` for offline use.
-- **Update 2026-12-28:** no free single-note rabab recording was found. Two blends of CC0 guitar and banjo are in `samples/` for comparison (`samples/listen.html`). The app does not use them yet; if one is chosen, label it rabab-like. Because these blends were made to be shaped by a rabab body, whether to bypass the synthetic body is to be decided by ear.
+- **Update 2026-12-28:** no free set of single rabab notes was found, and blends of CC0 guitar and banjo were tried and rejected by ear. This increment now needs a real player's recording with permission.
 - **Exit gate:** preferred over the Increment 13 synth in a blind A/B on the phone; otherwise do not ship it.
 
 ### 9.3 Rules for every increment

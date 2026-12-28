@@ -1,6 +1,8 @@
 # Rabab-like blended samples
 
-These are **not recordings of a rabab**. They blend two CC0 (public domain) recordings, retuned and shaped to sound closer to one. The app does not use them yet.
+> **Rejected after listening (2026-12-28).** Kept only as a record; see [AUDIO-NOTES.md](../AUDIO-NOTES.md).
+
+These are **not recordings of a rabab**. They blend two CC0 (public domain) recordings, retuned and shaped to sound closer to one. The app does not use them.
 
 | Source | Used for | Licence |
 | --- | --- | --- |
@@ -19,4 +21,4 @@ Rebuild from local copies of both repositories (needs numpy, scipy and ffmpeg):
 python3 tools/make-blend.py GUITAR_DIR BANJO_DIR samples
 ```
 
-This does not rebuild `current-v1.ogg`, which needs a separate render of the app's sound.
+To rebuild `current-v1.ogg` too, first run `python3 tools/measure-engine.py --clip OUT.f32`, then add `OUT.f32` as the last argument.

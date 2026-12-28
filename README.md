@@ -33,3 +33,5 @@ Then open `http://localhost:8000/` in your browser. All paths are relative (`./`
 ## Plan
 
 See [PLAN.md](./PLAN.md) for the architecture and incremental execution plan.
+
+Audio quality work is paused. See [AUDIO-NOTES.md](./AUDIO-NOTES.md) for findings and how to resume.
